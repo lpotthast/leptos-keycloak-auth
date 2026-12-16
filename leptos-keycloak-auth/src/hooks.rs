@@ -134,7 +134,10 @@ fn ssr_stub(options: UseKeycloakAuthOptions) -> KeycloakAuth {
 }
 
 #[cfg(not(feature = "ssr"))]
-#[allow(clippy::too_many_lines)]
+#[expect(
+    clippy::too_many_lines,
+    reason = "Wires the auth managers, reactive state, and callback effect in one owner."
+)]
 #[track_caller]
 fn real(options: UseKeycloakAuthOptions) -> KeycloakAuth {
     use std::ops::Deref;

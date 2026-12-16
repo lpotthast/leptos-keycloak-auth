@@ -1,4 +1,7 @@
-#![allow(clippy::must_use_candidate)]
+#![expect(
+    clippy::must_use_candidate,
+    reason = "Leptos component functions are invoked from view! macros."
+)]
 
 use std::sync::atomic::{AtomicU32, Ordering};
 
@@ -101,8 +104,7 @@ impl KeycloakServerUrl {
                     use wasm_bindgen::JsCast;
                     element.dyn_into::<leptos::web_sys::HtmlMetaElement>().ok()
                 })
-                .map(|meta| meta.content())
-                .unwrap_or_default()
+                .map_or_default(|meta| meta.content())
                 .parse::<u16>()
                 .expect("keycloak-port should be a valid number")
         };
@@ -404,12 +406,8 @@ pub fn Login() -> impl IntoView {
 pub fn LoginButton() -> impl IntoView {
     let auth = use_keycloak_auth();
     let login_url_unavailable = Signal::derive(move || auth.login_url.read().is_none());
-    let login_url = Signal::derive(move || {
-        auth.login_url
-            .get()
-            .map(|url| url.to_string())
-            .unwrap_or_default()
-    });
+    let login_url =
+        Signal::derive(move || auth.login_url.get().map_or_default(|url| url.to_string()));
 
     view! {
         <Link

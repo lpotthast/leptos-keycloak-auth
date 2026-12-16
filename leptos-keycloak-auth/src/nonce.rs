@@ -18,6 +18,7 @@ pub struct Nonce {
 impl Nonce {
     /// Generate a new cryptographically secure nonce using 32 bytes of random data,
     /// base64 url encoded as a 43 character string.
+    #[must_use]
     pub fn new() -> Self {
         use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
         use rand::RngExt;
@@ -29,6 +30,7 @@ impl Nonce {
         Self { nonce }
     }
 
+    #[must_use]
     pub fn as_str(&self) -> &str {
         &self.nonce
     }

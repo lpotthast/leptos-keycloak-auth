@@ -18,7 +18,10 @@ where
     pub(crate) write: Callback<T>,
     pub(crate) remove: Remover,
 
-    #[expect(unused)]
+    #[expect(
+        unused,
+        reason = "Retained to keep the decode error signal alive for the storage handle."
+    )]
     decode_err: (ReadSignal<bool>, WriteSignal<bool>),
 }
 

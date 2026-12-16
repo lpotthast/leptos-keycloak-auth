@@ -30,6 +30,7 @@ impl NonceManager {
     ///
     /// The nonce is stored in local storage to survive full page reloads during the
     /// OAuth/OIDC authorization flow.
+    #[must_use]
     pub fn new() -> Self {
         // We keep the nonce in local storage because our authorization flow includes
         // navigating away from our Leptos application to the auth provider's login page
@@ -57,6 +58,7 @@ impl NonceManager {
     }
 
     /// Get the current nonce signal.
+    #[must_use]
     pub fn nonce(&self) -> Signal<Nonce> {
         self.nonce
     }

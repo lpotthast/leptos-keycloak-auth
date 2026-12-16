@@ -2,6 +2,7 @@
   <dictionary name="project">
     <words>
       <w>backchannel</w>
+      <w>leptos</w>
       <w>leptosfmt</w>
       <w>pkce</w>
       <w>reqwest</w>

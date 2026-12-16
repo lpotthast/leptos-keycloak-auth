@@ -33,11 +33,20 @@ pub struct JwkSetManager {
     pub jwk_set_old: Signal<Option<JwkSetWithTimestamp>>,
     pub(crate) set_jwk_set_old: Callback<Option<JwkSetWithTimestamp>>,
 
-    #[allow(unused)]
+    #[allow(
+        unused,
+        reason = "Exposed for callers inspecting JWK set state via the internals feature."
+    )]
     pub jwk_set_age: Signal<StdDuration>,
-    #[allow(unused)]
+    #[allow(
+        unused,
+        reason = "Exposed for callers inspecting JWK set state via the internals feature."
+    )]
     pub jwk_set_expires_in: Signal<StdDuration>,
-    #[allow(unused)]
+    #[allow(
+        unused,
+        reason = "Exposed for callers inspecting JWK set state via the internals feature."
+    )]
     pub jwk_set_too_old: Signal<bool>,
 
     /// Immediately fetch the JWK set, regardless of its age. Used when a token references a key
@@ -193,7 +202,10 @@ impl JwkSetManager {
         }
     }
 
-    #[expect(unused)]
+    #[expect(
+        unused,
+        reason = "Retained as a cache-reset helper matching other storage managers."
+    )]
     pub(crate) fn forget(&self) {
         self.set_jwk_set_old.run(None);
         self.set_jwk_set.run(None);

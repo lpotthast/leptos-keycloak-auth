@@ -44,7 +44,10 @@ pub struct OidcConfig {
 
 /// See: <https://www.rfc-editor.org/rfc/rfc8414.html#section-2>
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[allow(clippy::struct_field_names)] // Allow all field names to start with "introspection_".
+#[expect(
+    clippy::struct_field_names,
+    reason = "Field names match the RFC 8414 introspection metadata claims."
+)]
 pub struct OAuthDiscoveryClaims {
     /// OPTIONAL. URL of the authorization server's OAuth 2.0
     /// introspection endpoint [RFC7662].
@@ -124,7 +127,10 @@ pub struct OpenIDConnectRPInitiatedLogoutClaims {
 
 /// See: <https://openid.net/specs/oauth-v2-jarm.html#name-authorization-server-metada>
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[allow(clippy::struct_field_names)] // Allow all field names starting with "authorization_".
+#[expect(
+    clippy::struct_field_names,
+    reason = "Field names match the OpenID Connect JARM metadata claims."
+)]
 pub struct OpenIDConnectJARMDiscoveryClaims {
     /// OPTIONAL. A JSON array containing a list of the JWS [RFC7515] signing algorithms
     /// (alg values) supported by the authorization endpoint to sign the response.

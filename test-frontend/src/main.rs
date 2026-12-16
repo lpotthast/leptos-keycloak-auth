@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 #[cfg(feature = "ssr")]
 #[tokio::main]
 async fn main() {

@@ -26,6 +26,7 @@ pub struct CsrfTokenManager {
 
 impl CsrfTokenManager {
     /// Create a new CSRF manager.
+    #[must_use]
     pub fn new() -> Self {
         // We keep the logout_token, used for the logout source verification, in local storage.
         // We cannot keep it completely in-memory, as our logout flow includes
@@ -57,6 +58,7 @@ impl CsrfTokenManager {
         }
     }
 
+    #[must_use]
     pub fn logout_token(&self) -> Signal<CsrfToken> {
         self.logout_token
     }
@@ -80,14 +82,13 @@ impl CsrfTokenManager {
             return false;
         }
 
-        if received_token.is_none() {
+        let Some(received_token) = received_token else {
             tracing::warn!(
                 expected_token,
                 "Logout CSRF token validation failed. No token was present in logout response. User was logged out via potential CSRF attack."
             );
             return false;
-        }
-        let received_token = received_token.unwrap();
+        };
 
         // Although we compare secret tokens, this does not need to be time-attack safe.
         // Attackers hav no way to repeatedly trigger this validation without `expected` changing.

@@ -73,24 +73,42 @@ pub struct KeycloakAuth {
 
     pub(crate) derived_urls: crate::internal::derived_urls::DerivedUrls,
 
-    #[allow(unused)]
+    #[allow(
+        unused,
+        reason = "Kept on KeycloakAuth so reactive managers stay alive and accessible via internals."
+    )]
     pub(crate) oidc_config_manager: crate::internal::oidc_config_manager::OidcConfigManager,
 
-    #[allow(unused)]
+    #[allow(
+        unused,
+        reason = "Kept on KeycloakAuth so reactive managers stay alive and accessible via internals."
+    )]
     pub(crate) jwk_set_manager: crate::internal::jwk_set_manager::JwkSetManager,
 
-    #[allow(unused)]
+    #[allow(
+        unused,
+        reason = "Kept on KeycloakAuth so reactive managers stay alive and accessible via internals."
+    )]
     pub(crate) code_verifier_manager: crate::internal::code_verifier_manager::CodeVerifierManager,
 
     pub(crate) token_manager: crate::internal::token_manager::TokenManager,
 
-    #[allow(unused)]
+    #[allow(
+        unused,
+        reason = "Kept on KeycloakAuth so reactive managers stay alive and accessible via internals."
+    )]
     pub(crate) csrf_token_manager: crate::internal::csrf_token_manager::CsrfTokenManager,
 
-    #[allow(unused)]
+    #[allow(
+        unused,
+        reason = "Kept on KeycloakAuth so reactive managers stay alive and accessible via internals."
+    )]
     pub(crate) nonce_manager: crate::internal::nonce_manager::NonceManager,
 
-    #[allow(unused)]
+    #[allow(
+        unused,
+        reason = "Kept on KeycloakAuth so reactive managers stay alive and accessible via internals."
+    )]
     pub(crate) hydration_manager: crate::internal::hydration_manager::HydrationManager,
 }
 
@@ -236,21 +254,25 @@ impl KeycloakAuth {
     }
 
     #[cfg(feature = "internals")]
+    #[must_use]
     pub fn derived_urls(&self) -> &crate::internal::derived_urls::DerivedUrls {
         &self.derived_urls
     }
 
     #[cfg(feature = "internals")]
+    #[must_use]
     pub fn oidc_config_manager(&self) -> &crate::internal::oidc_config_manager::OidcConfigManager {
         &self.oidc_config_manager
     }
 
     #[cfg(feature = "internals")]
+    #[must_use]
     pub fn jwk_set_manager(&self) -> &crate::internal::jwk_set_manager::JwkSetManager {
         &self.jwk_set_manager
     }
 
     #[cfg(feature = "internals")]
+    #[must_use]
     pub fn code_verifier_manager(
         &self,
     ) -> &crate::internal::code_verifier_manager::CodeVerifierManager {
@@ -258,16 +280,19 @@ impl KeycloakAuth {
     }
 
     #[cfg(feature = "internals")]
+    #[must_use]
     pub fn token_manager(&self) -> &crate::internal::token_manager::TokenManager {
         &self.token_manager
     }
 
     #[cfg(feature = "internals")]
+    #[must_use]
     pub fn csrf_token_manager(&self) -> &crate::internal::csrf_token_manager::CsrfTokenManager {
         &self.csrf_token_manager
     }
 
     #[cfg(feature = "internals")]
+    #[must_use]
     pub fn nonce_manager(&self) -> &crate::internal::nonce_manager::NonceManager {
         &self.nonce_manager
     }
@@ -365,7 +390,10 @@ impl KeycloakAuthState {
                 refresh_context: _,
             }) => {
                 #[derive(Debug)]
-                #[expect(unused)]
+                #[expect(
+                    unused,
+                    reason = "Fields are read only through the derived Debug formatter."
+                )]
                 struct Pretty<'a> {
                     access_token: &'a AccessToken,
                     id_token_claims: &'a KeycloakIdTokenClaims,

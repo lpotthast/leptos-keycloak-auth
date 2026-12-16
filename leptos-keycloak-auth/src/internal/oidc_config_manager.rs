@@ -28,11 +28,20 @@ pub struct OidcConfigManager {
     pub oidc_config: Signal<Option<OidcConfigWithTimestamp>>,
     pub(crate) set_oidc_config: Callback<Option<OidcConfigWithTimestamp>>,
 
-    #[allow(unused)]
+    #[allow(
+        unused,
+        reason = "Exposed for callers inspecting discovery state via the internals feature."
+    )]
     pub oidc_config_age: Signal<StdDuration>,
-    #[allow(unused)]
+    #[allow(
+        unused,
+        reason = "Exposed for callers inspecting discovery state via the internals feature."
+    )]
     pub oidc_config_expires_in: Signal<StdDuration>,
-    #[allow(unused)]
+    #[allow(
+        unused,
+        reason = "Exposed for callers inspecting discovery state via the internals feature."
+    )]
     pub oidc_config_too_old: Signal<bool>,
 }
 
@@ -120,7 +129,10 @@ impl OidcConfigManager {
         DerivedUrls::new(self.oidc_config)
     }
 
-    #[expect(unused)]
+    #[expect(
+        unused,
+        reason = "Retained as a cache-reset helper matching other storage managers."
+    )]
     pub(crate) fn forget(&self) {
         self.set_oidc_config.run(None);
     }

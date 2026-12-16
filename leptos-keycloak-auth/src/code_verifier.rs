@@ -18,6 +18,10 @@ impl<const LENGTH: usize> CodeVerifier<LENGTH> {
     ///
     /// see: <https://datatracker.ietf.org/doc/html/rfc7636>
     #[track_caller]
+    #[expect(
+        clippy::disallowed_macros,
+        reason = "Production invariant check; disallowed-macros targets assertr usage in tests."
+    )]
     pub(crate) fn generate() -> Self {
         use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
         use rand::RngExt;
@@ -47,7 +51,11 @@ impl<const LENGTH: usize> CodeVerifier<LENGTH> {
 
         let code_verifier = URL_SAFE_NO_PAD.encode(&result);
 
-        assert_eq!(code_verifier.len(), LENGTH);
+        assert_eq!(
+            code_verifier.len(),
+            LENGTH,
+            "Generated code verifier must match requested length."
+        );
 
         Self { code_verifier }
     }
@@ -73,6 +81,7 @@ impl<const LENGTH: usize> CodeVerifier<LENGTH> {
     ///
     /// # Returns
     /// The code verifier as a string slice.
+    #[must_use]
     pub fn code_verifier(&self) -> &str {
         self.code_verifier.as_str()
     }
@@ -129,6 +138,7 @@ impl CodeChallenge {
     ///
     /// # Returns
     /// The code challenge as a string slice.
+    #[must_use]
     pub fn code_challenge(&self) -> &str {
         self.code_challenge.as_str()
     }
@@ -137,6 +147,7 @@ impl CodeChallenge {
     ///
     /// # Returns
     /// The [`CodeChallengeMethod`] used to derive this challenge (always `S256`).
+    #[must_use]
     pub fn code_challenge_method(&self) -> CodeChallengeMethod {
         self.code_challenge_method
     }

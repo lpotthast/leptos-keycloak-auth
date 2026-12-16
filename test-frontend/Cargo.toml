@@ -76,6 +76,9 @@ js-sys = { version = "0.3", default-features = false, features = [] }
 [lints.clippy]
 all = { level = "deny", priority = -1 }
 pedantic = { level = "deny", priority = -1 }
+allow_attributes_without_reason = "deny"
+dbg_macro = "deny"
+self_named_module_files = "deny"
 
 # Profiles as recommended by leptonic (its book's guide "Optimizing Compile Times & Binary Sizes").
 # The test-frontend is only built with `cargo leptos --release`, which selects them per target: see
@@ -89,6 +92,11 @@ debug = "line-tables-only"
 # No debug info for dependencies: smaller target directories and faster links.
 # No `opt-level` here: profiles inheriting dev would inherit it, overriding their own for every dependency.
 debug = false
+incremental = false
+
+# Test executables keep no object files for their debug information on macOS.
+[profile.test]
+split-debuginfo = "off"
 
 # The wasm of release builds: size-optimized, but without LTO and with the default codegen units and incremental
 # compilation, so that rebuilds stay fast. For production-grade builds, additionally set

@@ -181,7 +181,10 @@ impl TokenManager {
     }
 
     #[cfg(not(feature = "ssr"))]
-    #[allow(clippy::too_many_lines)]
+    #[expect(
+        clippy::too_many_lines,
+        reason = "Wires the token storage signals, refresh loop, and actions in one reactive owner."
+    )]
     pub(crate) fn new(
         options: StoredValue<Options>,
         handle_error: Callback<Report<KeycloakAuthError>>,

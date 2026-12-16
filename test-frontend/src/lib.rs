@@ -1,3 +1,5 @@
+#![forbid(unsafe_code)]
+
 pub mod app;
 pub mod environment;
 pub mod routes;

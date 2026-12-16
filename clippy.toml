@@ -1,0 +1,22 @@
+# Clippy settings for every crate in the repository. Clippy reads the first `clippy.toml` that it finds in a crate's
+# directory or above it without merging files, so no crate defines a `clippy.toml` of its own.
+
+# Project and library names that appear as prose in documentation, not code identifiers. `..` keeps Clippy's defaults.
+doc-valid-idents = [
+    "Keycloak",
+    "Leptos",
+    "OAuth2",
+    "OpenID",
+    "WebAssembly",
+    "WebDriver",
+    "..",
+]
+
+allow-unwrap-in-tests = true
+
+# Tests assert with assertr. Rare production invariants opt in with `#[expect(clippy::disallowed_macros, reason = "...")]`.
+disallowed-macros = [
+    { path = "std::assert", reason = "Tests assert with assertr: `assert_that!(value).is_true()`." },
+    { path = "std::assert_eq", reason = "Tests assert with assertr: `assert_that!(value).is_equal_to(..)`." },
+    { path = "std::assert_ne", reason = "Tests assert with assertr: `assert_that!(value).is_not_equal_to(..)`." },
+]

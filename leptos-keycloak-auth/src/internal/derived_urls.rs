@@ -1,4 +1,4 @@
-use leptos::prelude::{Signal, *};
+use leptos::prelude::{Read, Signal};
 use rootcause::{Report, markers::Cloneable, prelude::ResultExt};
 use thiserror::Error;
 use url::Url;
@@ -58,7 +58,10 @@ fn derived_url_error(error: DerivedUrlError) -> DerivedUrl {
 /// This is an internal component exposed via the `internals` feature flag for advanced
 /// use cases like testing or debugging.
 #[derive(Debug, Clone, Copy)]
-#[allow(clippy::struct_field_names)] // Allow all field names to end with `_endpoint`.
+#[expect(
+    clippy::struct_field_names,
+    reason = "Field names match the standard OIDC endpoint names."
+)]
 pub struct DerivedUrls {
     pub(crate) jwks_endpoint: Signal<DerivedUrl<JwkSetEndpoint>>,
     pub(crate) authorization_endpoint: Signal<DerivedUrl<AuthorizationEndpoint>>,

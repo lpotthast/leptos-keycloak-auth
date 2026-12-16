@@ -1,3 +1,8 @@
+#![expect(
+    clippy::must_use_candidate,
+    reason = "Leptos component functions are invoked from view! macros."
+)]
+
 use leptos::{either::EitherOf3, prelude::*};
 use leptos_router::NavigateOptions;
 use url::Url;
@@ -41,7 +46,6 @@ use crate::{
 /// }
 /// # }
 /// ```
-#[allow(clippy::must_use_candidate)]
 #[component]
 pub fn AuthProvider(
     /// URL of your Keycloak instance (e.g., "http://localhost:8443").
@@ -203,7 +207,6 @@ where
 /// # }
 /// ```
 #[component(transparent)]
-#[allow(clippy::must_use_candidate)]
 pub fn Authenticated<C, V>(children: C) -> impl IntoView
 where
     C: Fn(crate::Authenticated) -> V + 'static + Send,
@@ -247,7 +250,6 @@ where
 /// # }
 /// ```
 #[component(transparent)]
-#[allow(clippy::must_use_candidate)]
 pub fn Unauthenticated<C, V>(children: C) -> impl IntoView
 where
     C: Fn(crate::NotAuthenticated) -> V + 'static + Send,
@@ -292,7 +294,6 @@ where
 /// # }
 /// ```
 #[component(transparent)]
-#[allow(clippy::must_use_candidate)]
 pub fn MaybeAuthenticated<FA, FU, VA, VU>(
     /// View provider for when the user is authenticated.
     authenticated: FA,
@@ -347,7 +348,6 @@ where
 ///   request. Should the user not currently be authenticated, we do not interact with Keycloak at
 ///   all but instead perform the redirect immediately locally using the Leptos router.
 #[component]
-#[allow(clippy::must_use_candidate)]
 pub fn EndSession(#[prop(into, optional)] and_route_to: Option<Url>) -> impl IntoView {
     let auth = try_use_keycloak_auth();
     // The session MUST only be ended on the client, not on the server.

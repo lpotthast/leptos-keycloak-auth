@@ -177,7 +177,10 @@ pub(crate) async fn refresh_token_with_session_check(
 /// The `session_version` parameter is used to detect race conditions between token refresh and
 /// logouts. If the session version changes between dispatch and callback, the refresh result is
 /// discarded.
-#[allow(clippy::type_complexity)]
+#[expect(
+    clippy::type_complexity,
+    reason = "Leptos Action tuple carries the refresh inputs and error callback."
+)]
 pub(crate) fn create_refresh_token_action(
     options: StoredValue<Options>,
     on_success: Callback<Option<TokenData>>,

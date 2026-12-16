@@ -102,7 +102,10 @@ impl GrantType {
 /// Exchange a previously received authorization code for a token.
 ///
 /// The fact that this is the initial token response is stored in `TokenDate`.
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "Authorization code exchange passes each OAuth2 parameter explicitly."
+)]
 pub(crate) async fn exchange_code_for_token(
     token_endpoint: impl IntoUrl,
     client_id: &str,

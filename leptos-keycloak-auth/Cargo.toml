@@ -64,3 +64,19 @@ uuid = { version = "1.28.0", default-features = false, features = ["v7", "serde"
 [lints.clippy]
 all = { level = "deny", priority = -1 }
 pedantic = { level = "deny", priority = -1 }
+allow_attributes_without_reason = "deny"
+dbg_macro = "deny"
+self_named_module_files = "deny"
+
+[profile.dev]
+# Line tables keep panic locations and backtraces of our own code at a fraction of full debug info.
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 1
+debug = false
+incremental = false
+
+# Test executables keep no object files for their debug information on macOS.
+[profile.test]
+split-debuginfo = "off"

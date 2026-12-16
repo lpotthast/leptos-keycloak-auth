@@ -1,10 +1,16 @@
 #![doc = include_str!("../README.md")]
-#![allow(clippy::single_match_else)]
-// Without this annotation, building with the `ssr` feature enabled would result in a multitude
-// of "unused" warnings, as the main entrypoint, `init_keycloak_auth`, just returns a stub
-// without touching much of this libraries code, leaving most code unused.
-// But we are fine with that.
-#![cfg_attr(feature = "ssr", allow(unused))]
+#![forbid(unsafe_code)]
+#![allow(
+    clippy::single_match_else,
+    reason = "Explicit match arms stay clearer than let-else in auth state handling."
+)]
+#![cfg_attr(
+    feature = "ssr",
+    allow(
+        unused,
+        reason = "The ssr feature compiles init_keycloak_auth as a stub, leaving browser-only code unused."
+    )
+)]
 
 mod action;
 mod authenticated_client;
