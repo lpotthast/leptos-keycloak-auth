@@ -26,8 +26,8 @@ find-msrv:
 
 # Run `cargo sort` for every crate.
 sort:
-  cargo sort ./leptos-keycloak-auth/Cargo.toml --workspace --grouped
-  cargo sort ./test-frontend/Cargo.toml --workspace --grouped
+  cargo sort ./leptos-keycloak-auth/Cargo.toml --grouped
+  cargo sort ./test-frontend/Cargo.toml --grouped
 
 # Check that `cargo fmt` would not change any code. Uses nightly rustfmt, as `rustfmt.toml` sets unstable options.
 fmt-check:
