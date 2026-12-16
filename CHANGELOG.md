@@ -12,6 +12,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 - Enable the browser Web Crypto backends (`js` on `getrandom` 0.2 and `wasm_js` on `getrandom` 0.4) directly in
   `leptos-keycloak-auth` for `wasm*-unknown` targets. Downstream applications no longer need to add `getrandom` or
   `js-sys` target dependencies to compile `leptos-keycloak-auth` for WASM.
+- Replace `rand` with direct `getrandom` calls for PKCE code verifiers, nonces, and CSRF tokens, removing `rand` and its
+  PRNG dependencies from the dependency tree.
+
+### Fixed
+
+- `CodeVerifier::generate` now produces the requested length for all RFC 7636 lengths (`43..=128`), including lengths
+  where `LENGTH % 4 == 1`, by base64url-encoding raw random bytes and truncating to `LENGTH`.
 
 ## [0.14.1] - 2026-10-12
 

@@ -2197,7 +2197,6 @@ dependencies = [
  "leptos-browser-test",
  "leptos-use",
  "leptos_router",
- "rand 0.10.5",
  "reqwest 0.13.5",
  "rootcause",
  "rootcause-backtrace",

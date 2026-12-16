@@ -24,38 +24,28 @@ impl<const LENGTH: usize> CodeVerifier<LENGTH> {
     )]
     pub(crate) fn generate() -> Self {
         use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-        use rand::RngExt;
 
-        const CHARSET: &[u8] =
-            b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-._~";
+        const LOWER_LENGTH_BOUND: usize = 43;
+        const UPPER_LENGTH_BOUND: usize = 128;
+        const MAX_BYTES_NEEDED: usize = (UPPER_LENGTH_BOUND * 3).div_ceil(4);
 
         const {
             assert!(
-                !(LENGTH < 43 || LENGTH > 128),
+                !(LENGTH < LOWER_LENGTH_BOUND || LENGTH > UPPER_LENGTH_BOUND),
                 "Invalid code verifier length"
             );
         }
 
-        let mut rng = rand::rng();
+        // Base64url maps 3 bytes to 4 characters. Taking ceil(LENGTH * 3 / 4) random bytes yields
+        // at least LENGTH unbiased characters (every kept character consumes 6 independent random
+        // bits), and truncating to LENGTH supports every valid RFC 7636 length.
+        let bytes_needed = (LENGTH * 3).div_ceil(4);
+        let mut bytes = [0u8; MAX_BYTES_NEEDED];
+        getrandom::fill(&mut bytes[..bytes_needed])
+            .expect("platform random number generator should provide random bytes");
 
-        // Leveraging the base64 encoding ratio of encoding 3 bytes into 4 characters
-        // with the fact that we use the NO_PAD config.
-        let bytes_needed = (LENGTH * 3) / 4;
-
-        let mut result = String::with_capacity(bytes_needed);
-        for next_char in
-            (0..bytes_needed).map(|_i| CHARSET[rng.random_range(0..CHARSET.len())] as char)
-        {
-            result.push(next_char);
-        }
-
-        let code_verifier = URL_SAFE_NO_PAD.encode(&result);
-
-        assert_eq!(
-            code_verifier.len(),
-            LENGTH,
-            "Generated code verifier must match requested length."
-        );
+        let mut code_verifier = URL_SAFE_NO_PAD.encode(&bytes[..bytes_needed]);
+        code_verifier.truncate(LENGTH);
 
         Self { code_verifier }
     }
@@ -154,28 +144,112 @@ impl CodeChallenge {
 }
 
 #[cfg(test)]
-mod test {
+mod tests {
+    use std::collections::HashSet;
+
     use assertr::prelude::*;
 
     use super::{CodeChallengeMethod, CodeVerifier};
 
+    fn is_unpadded_base64url(s: &str) -> bool {
+        s.bytes()
+            .all(|b| b.is_ascii_alphanumeric() || matches!(b, b'-' | b'_'))
+    }
+
     #[test]
     fn test_43() {
+        // Act
         let verifier = CodeVerifier::<43>::generate();
-        assert_that!(verifier.code_verifier()).has_length(43);
-
         let challenge = verifier.to_code_challenge();
+
+        // Assert
+        assert_that!(verifier.code_verifier()).has_length(43);
+        assert_that!(challenge.code_challenge_method()).is_equal_to(CodeChallengeMethod::S256);
+        assert_that!(challenge.code_challenge()).has_length(43);
+    }
+
+    #[test]
+    fn test_45() {
+        // Act
+        let verifier = CodeVerifier::<45>::generate();
+        let challenge = verifier.to_code_challenge();
+
+        // Assert
+        assert_that!(verifier.code_verifier()).has_length(45);
         assert_that!(challenge.code_challenge_method()).is_equal_to(CodeChallengeMethod::S256);
         assert_that!(challenge.code_challenge()).has_length(43);
     }
 
     #[test]
     fn test_128() {
+        // Act
         let verifier = CodeVerifier::<128>::generate();
-        assert_that!(verifier.code_verifier()).has_length(128);
-
         let challenge = verifier.to_code_challenge();
+
+        // Assert
+        assert_that!(verifier.code_verifier()).has_length(128);
         assert_that!(challenge.code_challenge_method()).is_equal_to(CodeChallengeMethod::S256);
         assert_that!(challenge.code_challenge()).has_length(43);
+    }
+
+    #[test]
+    fn generated_verifiers_and_challenges_use_unpadded_base64url_characters() {
+        // Act
+        let v43 = CodeVerifier::<43>::generate();
+        let v45 = CodeVerifier::<45>::generate();
+        let v128 = CodeVerifier::<128>::generate();
+        let values = [
+            v43.code_verifier(),
+            v45.code_verifier(),
+            v128.code_verifier(),
+        ];
+        let challenges = [
+            v43.to_code_challenge(),
+            v45.to_code_challenge(),
+            v128.to_code_challenge(),
+        ];
+
+        // Assert
+        for value in values {
+            assert_that!(is_unpadded_base64url(value))
+                .with_detail_message(format!("Unexpected character in verifier: {value:?}"))
+                .is_true();
+        }
+        for challenge in challenges {
+            let encoded = challenge.code_challenge();
+            assert_that!(is_unpadded_base64url(encoded))
+                .with_detail_message(format!("Unexpected character in challenge: {encoded:?}"))
+                .is_true();
+        }
+    }
+
+    #[test]
+    fn generated_verifiers_are_unique() {
+        // Arrange
+        let mut verifiers = HashSet::new();
+
+        // Act & Assert
+        for _ in 0..100 {
+            let verifier = CodeVerifier::<128>::generate();
+            assert_that!(verifiers.insert(verifier.code_verifier().to_owned()))
+                .with_detail_message("Generated duplicate code verifier.")
+                .is_true();
+        }
+    }
+
+    #[test]
+    fn to_code_challenge_matches_rfc_7636_appendix_b_test_vector() {
+        // Arrange
+        let verifier = CodeVerifier::<43> {
+            code_verifier: "dBjftJeZ4CVP-mB92K27uhbUJU1p1r_wW1gFWFOEjXk".to_owned(),
+        };
+
+        // Act
+        let challenge = verifier.to_code_challenge();
+
+        // Assert
+        assert_that!(challenge.code_challenge_method()).is_equal_to(CodeChallengeMethod::S256);
+        assert_that!(challenge.code_challenge())
+            .is_equal_to("E9Melhoa2OwvFrEMTJguCHaoeK1t8URWbuGJSstw-cM");
     }
 }

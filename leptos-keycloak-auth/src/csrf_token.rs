@@ -7,12 +7,16 @@ pub struct CsrfToken {
 impl CsrfToken {
     /// Generate a new cryptographically secure CSRF token using 32 bytes of random data,
     /// base64 url encoded as a 43 character string.
+    ///
+    /// # Panics
+    ///
+    /// Panics if the platform random number generator fails.
     pub fn new() -> Self {
         use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
-        use rand::RngExt;
 
-        let mut rng = rand::rng();
-        let bytes: [u8; 32] = rng.random();
+        let mut bytes = [0u8; 32];
+        getrandom::fill(&mut bytes)
+            .expect("platform random number generator should provide random bytes");
         let csrf_token = URL_SAFE_NO_PAD.encode(bytes);
 
         Self { csrf_token }
