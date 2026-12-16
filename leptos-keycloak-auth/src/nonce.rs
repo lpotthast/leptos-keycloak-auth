@@ -57,18 +57,12 @@ mod tests {
     #[test]
     fn generate_nonce_on_creation() {
         let nonce = Nonce::new();
-        assert_that!(nonce.as_str()).is_not_empty().has_length(43);
+        assert_that!(nonce.as_str()).has_length(43);
     }
 
     #[test]
     fn nonces_are_unique() {
-        let mut nonces = HashSet::new();
-
-        for _ in 0..100 {
-            assert_that!(nonces.insert(Nonce::new()))
-                .with_detail_message("Generated duplicate nonce.")
-                .with_detail_message(format!("{nonces:?}"))
-                .is_true();
-        }
+        let nonces: HashSet<Nonce> = (0..100).map(|_| Nonce::new()).collect();
+        assert_that!(nonces).has_length(100);
     }
 }

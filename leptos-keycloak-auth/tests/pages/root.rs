@@ -36,7 +36,7 @@ impl Root<'_> {
             .with_subject_name("text of #auth-state")
             .eventually_ok()
             .giving_up_on_any_error()
-            .matches(eq("You are not logged in.".to_owned()))
+            .matches(eq("You are not logged in."))
             .await;
     }
 

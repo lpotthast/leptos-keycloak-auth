@@ -305,15 +305,19 @@ mod tests {
     #[test]
     fn deserialize_known_error_code() {
         let error = "invalid_grant";
-        let parsed = serde_json::from_str::<OidcErrorCode>(&format!("\"{error}\"")).unwrap();
-        assert_that!(parsed).is_equal_to(OidcErrorCode::Known(KnownOidcErrorCode::InvalidGrant));
+        let parsed = serde_json::from_str::<OidcErrorCode>(&format!("\"{error}\""));
+        assert_that!(parsed)
+            .ok()
+            .is_equal_to(OidcErrorCode::Known(KnownOidcErrorCode::InvalidGrant));
     }
 
     #[test]
     fn deserialize_unknown_error_code() {
         let error = "some_unknown_error";
-        let parsed = serde_json::from_str::<OidcErrorCode>(&format!("\"{error}\"")).unwrap();
-        assert_that!(parsed).is_equal_to(OidcErrorCode::Unknown(error.to_owned()));
+        let parsed = serde_json::from_str::<OidcErrorCode>(&format!("\"{error}\""));
+        assert_that!(parsed)
+            .ok()
+            .is_equal_to(OidcErrorCode::Unknown(error.to_owned()));
     }
 
     #[test]
@@ -326,8 +330,10 @@ mod tests {
             KnownOidcErrorCode::UnsupportedGrantType,
             KnownOidcErrorCode::InvalidScope,
         ] {
-            let serialized = serde_json::to_string(&code).unwrap();
-            assert_that!(serialized).is_equal_to(format!("\"{}\"", code.as_str()));
+            assert_that!(code)
+                .as_json()
+                .ok()
+                .is_equal_to(format!("\"{}\"", code.as_str()));
         }
     }
 
@@ -338,14 +344,14 @@ mod tests {
             error_description: Some("Session not active".to_owned()),
             error_uri: None,
         };
-        assert_that!(err.to_string()).is_equal_to("invalid_grant (Session not active)");
+        assert_that!(err).has_display_value("invalid_grant (Session not active)");
 
         let err = ErrorResponse {
             error: OidcErrorCode::Unknown("access_denied".to_owned()),
             error_description: None,
             error_uri: Some("https://example.com/help".to_owned()),
         };
-        assert_that!(err.to_string()).is_equal_to("access_denied, see https://example.com/help");
+        assert_that!(err).has_display_value("access_denied, see https://example.com/help");
     }
 
     fn make_error_response(description: &str) -> ErrorResponse {

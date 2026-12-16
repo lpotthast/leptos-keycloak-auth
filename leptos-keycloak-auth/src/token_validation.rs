@@ -95,6 +95,20 @@ pub(crate) fn validate_jwk_set_presence(
     jwk_set.ok_or_else(|| Report::new(IdTokenClaimsError::NoJwkSet))
 }
 
+/// Whether an ID token validation report failed because the token's `exp` claim is past
+/// `jsonwebtoken`'s leeway.
+pub(crate) fn is_id_token_expired<O: rootcause::markers::ReportOwnershipMarker>(
+    err: &Report<IdTokenClaimsError, O>,
+) -> bool {
+    err.iter_reports().any(|report| {
+        report
+            .downcast_current_context::<jsonwebtoken::errors::Error>()
+            .is_some_and(|jwt_err| {
+                *jwt_err.kind() == jsonwebtoken::errors::ErrorKind::ExpiredSignature
+            })
+    })
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum NonceValidation<'n> {
     Required { expected_nonce: &'n str },
@@ -244,14 +258,18 @@ mod tests {
     #[test]
     fn validate_token_data_presence_none_returns_no_token_error() {
         let result = validate_token_data_presence(None);
-        assert_that!(result.unwrap_err().current_context())
+        assert_that!(result)
+            .err()
+            .current_context()
             .is_equal_to(IdTokenClaimsError::NoToken);
     }
 
     #[test]
     fn validate_jwk_set_presence_none_returns_no_jwk_set_error() {
         let result = validate_jwk_set_presence(None);
-        assert_that!(result.unwrap_err().current_context())
+        assert_that!(result)
+            .err()
+            .current_context()
             .is_equal_to(IdTokenClaimsError::NoJwkSet);
     }
 
@@ -286,7 +304,7 @@ mod tests {
     fn determine_algorithm_rejects_header_alg_not_matching_jwk_alg() {
         let result =
             determine_algorithm(Algorithm::RS384, &jwk_with_alg(Some(KeyAlgorithm::RS256)));
-        assert_that!(result.unwrap_err().current_context()).is_equal_to(
+        assert_that!(result).err().current_context().is_equal_to(
             JwtValidationError::AlgorithmMismatch {
                 token_alg: Algorithm::RS384,
                 jwk_alg: KeyAlgorithm::RS256,
@@ -300,7 +318,7 @@ mod tests {
             Algorithm::RS256,
             &jwk_with_alg(Some(KeyAlgorithm::RSA_OAEP)),
         );
-        assert_that!(result.unwrap_err().current_context()).is_equal_to(
+        assert_that!(result).err().current_context().is_equal_to(
             JwtValidationError::AlgorithmMismatch {
                 token_alg: Algorithm::RS256,
                 jwk_alg: KeyAlgorithm::RSA_OAEP,
@@ -311,7 +329,7 @@ mod tests {
     #[test]
     fn determine_algorithm_rejects_symmetric_header_alg() {
         let result = determine_algorithm(Algorithm::HS256, &jwk_with_alg(None));
-        assert_that!(result.unwrap_err().current_context()).is_equal_to(
+        assert_that!(result).err().current_context().is_equal_to(
             JwtValidationError::SymmetricAlgorithm {
                 token_alg: Algorithm::HS256,
             },
@@ -328,6 +346,58 @@ mod tests {
     fn create_validation_checks_audience_when_audience_is_expected() {
         let validation = create_validation(Algorithm::RS256, Some(&["my-client".to_owned()]), None);
         assert_that!(validation.validate_aud).is_true();
-        assert_that!(validation.aud).is_some();
+        assert_that!(validation.aud).some().contains("my-client");
+    }
+
+    #[test]
+    fn is_id_token_expired_returns_true_for_expired_signature_report() {
+        // Arrange
+        let jwt_err =
+            jsonwebtoken::errors::Error::from(jsonwebtoken::errors::ErrorKind::ExpiredSignature);
+        let report = Report::new_sendsync(jwt_err)
+            .context(JwtValidationError::Decode)
+            .context(IdTokenClaimsError::Validation);
+        let cloneable_report = report.into_cloneable();
+
+        // Act
+        let expired = is_id_token_expired(&cloneable_report);
+
+        // Assert
+        assert_that!(expired).is_true();
+    }
+
+    #[test]
+    fn is_id_token_expired_returns_false_for_other_validation_errors() {
+        // Arrange
+        let invalid_sig = Report::new_sendsync(jsonwebtoken::errors::Error::from(
+            jsonwebtoken::errors::ErrorKind::InvalidSignature,
+        ))
+        .context(JwtValidationError::Decode)
+        .context(IdTokenClaimsError::Validation);
+        let invalid_aud = Report::new_sendsync(jsonwebtoken::errors::Error::from(
+            jsonwebtoken::errors::ErrorKind::InvalidAudience,
+        ))
+        .context(JwtValidationError::Decode)
+        .context(IdTokenClaimsError::Validation);
+        let no_jwk = Report::new_sendsync(JwtValidationError::NoMatchingJwk {
+            token_kid: Some("kid-1".to_owned()),
+        })
+        .context(IdTokenClaimsError::Validation);
+        let no_token = Report::new_sendsync(IdTokenClaimsError::NoToken);
+        let nonce_mismatch = Report::new_sendsync(IdTokenClaimsError::NonceMismatch);
+
+        // Act
+        let invalid_sig_expired = is_id_token_expired(&invalid_sig);
+        let invalid_aud_expired = is_id_token_expired(&invalid_aud);
+        let no_jwk_expired = is_id_token_expired(&no_jwk);
+        let no_token_expired = is_id_token_expired(&no_token);
+        let nonce_mismatch_expired = is_id_token_expired(&nonce_mismatch);
+
+        // Assert
+        assert_that!(invalid_sig_expired).is_false();
+        assert_that!(invalid_aud_expired).is_false();
+        assert_that!(no_jwk_expired).is_false();
+        assert_that!(no_token_expired).is_false();
+        assert_that!(nonce_mismatch_expired).is_false();
     }
 }

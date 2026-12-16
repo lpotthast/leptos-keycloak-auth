@@ -1,8 +1,11 @@
 use leptos::prelude::*;
+use rootcause::Report;
 
 use crate::{
-    AccessToken, Authenticated, KeycloakAuth, UseKeycloakAuthOptions, internal, request::GrantType,
-    token_validation::NonceValidation,
+    AccessToken, Authenticated, KeycloakAuth, UseKeycloakAuthOptions, internal,
+    internal::token_manager::SessionVersion,
+    request::GrantType,
+    token_validation::{self, IdTokenClaimsError, JwtValidationError, NonceValidation},
 };
 
 /// Get access to the current authentication state.
@@ -143,24 +146,14 @@ fn real(options: UseKeycloakAuthOptions) -> KeycloakAuth {
     use std::ops::Deref;
 
     use leptos::{callback::Callback, prelude::*};
-    use leptos_router::{
-        NavigateOptions,
-        hooks::{use_navigate, use_query},
-    };
+    use leptos_router::hooks::{use_navigate, use_query};
     use rootcause::{Report, markers::Cloneable};
     use time::OffsetDateTime;
 
     use crate::{
-        Authenticated, KeycloakAuth, KeycloakAuthState, NotAuthenticated,
-        config::Options,
-        error::KeycloakAuthError,
-        internal::derived_urls::DerivedUrls,
-        login, logout,
-        response::CallbackResponse,
-        state::RefreshContext,
-        token_claims::KeycloakIdTokenClaims,
-        token_validation,
-        token_validation::{IdTokenClaimsError, JwtValidationError},
+        Authenticated, KeycloakAuth, KeycloakAuthState, NotAuthenticated, config::Options,
+        error::KeycloakAuthError, internal::derived_urls::DerivedUrls, login, logout,
+        response::CallbackResponse, state::RefreshContext, token_claims::KeycloakIdTokenClaims,
     };
 
     /// A JWK set younger than this is not refetched when a token references an unknown key.
@@ -187,33 +180,8 @@ fn real(options: UseKeycloakAuthOptions) -> KeycloakAuth {
         end_session_endpoint,
     } = derived_urls;
 
-    let jwk_set_mgr =
-        internal::jwk_set_manager::JwkSetManager::new(options, jwks_endpoint, handle_error);
-
-    let token_mgr =
-        internal::token_manager::TokenManager::new(options, handle_error, token_endpoint);
-
-    let code_mgr = internal::code_verifier_manager::CodeVerifierManager::new();
-
-    let nonce_mgr = internal::nonce_manager::NonceManager::new();
-
-    let csrf_mgr = internal::csrf_token_manager::CsrfTokenManager::new();
-
-    // Allow tracing of suspicious logout attempts (potential CSRF attacks).
-    let (suspicious_logout, set_suspicious_logout) = signal(false);
-    let dismiss_suspicious_logout_warning = Callback::new(move |()| {
-        set_suspicious_logout.set(false);
-    });
-
     // Current state of our url parameters.
     let url_state = use_query::<CallbackResponse>();
-
-    let (pending_login, set_pending_login) = signal(false);
-    let unset_pending_login = Callback::<(), ()>::from(move || {
-        set_pending_login.set(false);
-        // Reset suspicious logout flag on successful login.
-        dismiss_suspicious_logout_warning.run(());
-    });
 
     // Keycloak only ever redirects login responses (successful or not) to the
     // `post_login_redirect_url`. `code` or `error` query parameters on any other path belong to the
@@ -230,6 +198,54 @@ fn real(options: UseKeycloakAuthOptions) -> KeycloakAuth {
             .pathname()
             .is_ok_and(|current_path| current_path == expected_path)
     };
+
+    let (pending_login, set_pending_login) = signal(false);
+    let (pending_logout, set_pending_logout) = signal(false);
+    let auth_callback_in_progress = Memo::new(move |_| {
+        pending_login.get()
+            || pending_logout.get()
+            || match url_state.read().as_ref() {
+                Ok(CallbackResponse::SuccessfulLogin(_)) => is_at_post_login_redirect_path(),
+                Ok(CallbackResponse::SuccessfulLogout(_)) => true,
+                _ => false,
+            }
+    });
+
+    let jwk_set_mgr =
+        internal::jwk_set_manager::JwkSetManager::new(options, jwks_endpoint, handle_error);
+
+    let token_mgr = internal::token_manager::TokenManager::new(
+        options,
+        handle_error,
+        token_endpoint,
+        auth_callback_in_progress.into(),
+    );
+
+    let code_mgr = internal::code_verifier_manager::CodeVerifierManager::new();
+
+    let nonce_mgr = internal::nonce_manager::NonceManager::new();
+
+    let csrf_mgr = internal::csrf_token_manager::CsrfTokenManager::new();
+
+    // Rotate this tab's outgoing logout CSRF token if another tab consumed it (for example, when
+    // the user opened this tab's logout URL in a new tab and later logged back in).
+    Effect::new(move |_| {
+        if token_mgr.token.read().is_some() {
+            csrf_mgr.ensure_active_token();
+        }
+    });
+
+    // Allow tracing of suspicious logout attempts (potential CSRF attacks).
+    let (suspicious_logout, set_suspicious_logout) = signal(false);
+    let dismiss_suspicious_logout_warning = Callback::new(move |()| {
+        set_suspicious_logout.set(false);
+    });
+
+    let unset_pending_login = Callback::<(), ()>::from(move || {
+        set_pending_login.set(false);
+        // Reset suspicious logout flag on successful login.
+        dismiss_suspicious_logout_warning.run(());
+    });
 
     // Handle changes in our url parameters.
     // THIS EFFECT MAINLY DRIVES THIS SYSTEM!
@@ -280,7 +296,7 @@ fn real(options: UseKeycloakAuthOptions) -> KeycloakAuth {
                             .post_login_redirect_url
                             .read_untracked()
                             .as_ref(),
-                        NavigateOptions::default(),
+                        callback_cleanup_navigate_options(),
                     );
                 }
                 CallbackResponse::SuccessfulLogout(logout_response) => {
@@ -299,6 +315,10 @@ fn real(options: UseKeycloakAuthOptions) -> KeycloakAuth {
                         };
                     // Store suspicious logout flag for user notification.
                     set_suspicious_logout.set(is_suspicious_logout);
+
+                    // Guard against the ID token validation effect firing `end_session()` in the
+                    // same microtask flush before `request_animation_frame` clears the stale token.
+                    set_pending_logout.set(true);
 
                     // Regardless of state validation, we must clean up local state
                     // because Keycloak has already destroyed the session.
@@ -320,6 +340,8 @@ fn real(options: UseKeycloakAuthOptions) -> KeycloakAuth {
 
                         // We should use a new CSRF token in the next logout.
                         csrf_mgr.regenerate();
+
+                        set_pending_logout.set(false);
                     });
 
                     // We "remove" the auth related query parameters set in the logout process
@@ -334,13 +356,22 @@ fn real(options: UseKeycloakAuthOptions) -> KeycloakAuth {
                             .post_logout_redirect_url
                             .read_untracked()
                             .as_ref(),
-                        NavigateOptions::default(),
+                        callback_cleanup_navigate_options(),
                     );
                 }
                 CallbackResponse::Error(error_response) => {
                     handle_error.run(Report::new_sendsync(
                         KeycloakAuthError::AuthorizationErrorResponse { error_response },
                     ));
+                    let navigate = use_navigate();
+                    navigate(
+                        options
+                            .read_value()
+                            .post_login_redirect_url
+                            .read_untracked()
+                            .as_ref(),
+                        callback_cleanup_navigate_options(),
+                    );
                 }
             },
             Err(err) => {
@@ -501,7 +532,7 @@ fn real(options: UseKeycloakAuthOptions) -> KeycloakAuth {
         let has_verified_and_decoded_id_token = verified_and_decoded_id_token.read().is_ok();
 
         // Hydration-safety. Force server and client to render the same initial view.
-        if hydration_manager.in_hydration_window.get() || pending_login.get() {
+        if hydration_manager.in_hydration_window.get() || auth_callback_in_progress.get() {
             tracing::trace!("Switching to: KeycloakAuthState::Indeterminate");
             KeycloakAuthState::Indeterminate
         } else if has_token
@@ -551,56 +582,91 @@ fn real(options: UseKeycloakAuthOptions) -> KeycloakAuth {
         hydration_manager,
     };
 
+    let expired_token_refresh_state = StoredValue::new(ExpiredTokenRefreshState::Idle);
+
     // TODO: Make this configurable.
     Effect::new(move |_| {
         let Err(err) = verified_and_decoded_id_token.get() else {
+            expired_token_refresh_state.set_value(ExpiredTokenRefreshState::Idle);
+            token_mgr.clear_auto_refresh_suppression();
+            token_mgr.promote_pending_login_token();
             return;
         };
-        match err.current_context() {
-            IdTokenClaimsError::NoToken | IdTokenClaimsError::NoJwkSet => {
-                /* Ignored. We are just missing some data. */
+
+        if matches!(err.current_context(), IdTokenClaimsError::NoToken) {
+            token_mgr.clear_auto_refresh_suppression();
+            token_mgr.clear_pending_login_token();
+        }
+
+        let jwk_set_age = jwk_set_mgr
+            .jwk_set
+            .read_untracked()
+            .as_ref()
+            .map(|it| OffsetDateTime::now_utc() - it.retrieved);
+
+        let (action, next_refresh_state) = decide_id_token_validation_failure(
+            &err,
+            IdTokenValidationFailureContext {
+                auth_callback_in_progress: auth_callback_in_progress.get(),
+                is_fresh_login: token_mgr.is_fresh_login(),
+                refresh_token_expired: token_mgr.refresh_token_expired.get_untracked(),
+                session_version: token_mgr.session_version.get_untracked(),
+                expired_refresh_state: expired_token_refresh_state.get_value(),
+                jwk_set_age,
+                min_jwk_set_age_for_refetch: MIN_JWK_SET_AGE_FOR_REFETCH,
+            },
+        );
+
+        match action {
+            IdTokenValidationFailureAction::Ignore => {
+                expired_token_refresh_state.set_value(next_refresh_state);
             }
-            IdTokenClaimsError::Validation
-            | IdTokenClaimsError::NonceMismatch
-            | IdTokenClaimsError::MissingNonce => {
-                let unknown_key = err.iter_reports().find_map(|report| {
-                    match report.downcast_current_context::<JwtValidationError>() {
-                        Some(JwtValidationError::NoMatchingJwk { token_kid }) => {
-                            Some(token_kid.clone())
-                        }
-                        _ => None,
-                    }
-                });
-                if let Some(token_kid) = unknown_key
-                    && jwk_set_mgr
-                        .jwk_set
-                        .read_untracked()
-                        .as_ref()
-                        .is_some_and(|it| {
-                            OffsetDateTime::now_utc() - it.retrieved > MIN_JWK_SET_AGE_FOR_REFETCH
-                        })
-                {
-                    // Keycloak may have rotated its keys since we last fetched the JWK set.
-                    // Fetch it again before giving up on the token. Should the token still
-                    // reference an unknown key with the fresh JWK set at hand, the JWK set is too
-                    // young for another refetch, and we end the session below.
+            IdTokenValidationFailureAction::RefetchJwkSet { token_kid } => {
+                expired_token_refresh_state.set_value(next_refresh_state);
+                // Keycloak may have rotated its keys since we last fetched the JWK set. Fetch it
+                // again before giving up on the token. If the token still references an unknown
+                // key once the fresh JWK set arrives, the set is too young for another refetch.
+                tracing::debug!(
+                    ?token_kid,
+                    "ID token references an unknown key. Refetching the JWK set."
+                );
+                jwk_set_mgr.refetch.run(());
+            }
+            IdTokenValidationFailureAction::RefreshOrWait => {
+                // Keycloak issues a fresh `exp` on refreshed ID tokens. Wait for `TokenManager`'s
+                // refresh when access or refresh token expiry already triggers one, or start a
+                // refresh when only the ID token expired first.
+                if token_mgr.needs_auto_refresh() {
+                    expired_token_refresh_state.set_value(next_refresh_state);
                     tracing::debug!(
-                        ?token_kid,
-                        "ID token references an unknown key. Refetching the JWK set."
+                        "Cached ID token expired while refresh token is still valid. Waiting for token refresh."
                     );
-                    jwk_set_mgr.refetch.run(());
-                    return;
+                } else if token_endpoint.read_untracked().is_err() {
+                    // Discovery has not produced a token endpoint yet. Stay in `Idle` and track
+                    // `token_endpoint` so this effect dispatches the refresh once discovery ends.
+                    token_endpoint.track();
+                } else {
+                    expired_token_refresh_state.set_value(next_refresh_state);
+                    tracing::debug!(
+                        "Cached ID token expired before access token expiry. Triggering token refresh."
+                    );
+                    token_mgr.refresh_token();
                 }
-
-                // Note: This will end our session when the ID token expires. The specification
-                // states in <https://openid.net/specs/openid-connect-core-1_0.html#RefreshTokenResponse>
-                // that re-issued ID tokens must always use the original ID token expiration
-                // time, meaning that refreshes won't help us.
-
-                // Note: It does not seem to be enough to just drop token data at this point,
-                // as the Keycloak session might still be present. This could lead to the user
-                // repeatedly starting the login flow without ever getting logged in (trusted)
-                // on our end as we repeatedly just throw away the received token.
+            }
+            IdTokenValidationFailureAction::KeepError => {
+                expired_token_refresh_state.set_value(next_refresh_state);
+                token_mgr.suppress_auto_refresh();
+                // Keep freshly exchanged tokens and post-refresh expiration failures visible in
+                // `NotAuthenticated::last_id_token_error` instead of redirecting away.
+                tracing::warn!(
+                    ?err,
+                    "ID token could not be verified. Keeping error visible instead of ending the session."
+                );
+            }
+            IdTokenValidationFailureAction::EndSession => {
+                expired_token_refresh_state.set_value(next_refresh_state);
+                // Ending the Keycloak session avoids leaving a broken SSO session behind that
+                // would repeatedly issue unvalidatable tokens on subsequent logins.
                 tracing::warn!(
                     ?err,
                     "ID token could not be verified. Ending session to force reauthentication."
@@ -610,4 +676,484 @@ fn real(options: UseKeycloakAuthOptions) -> KeycloakAuth {
         }
     });
     auth
+}
+
+/// Tracks whether a token refresh is already being awaited for an expired ID token.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+enum ExpiredTokenRefreshState {
+    /// No refresh has been awaited for an expired ID token since the last valid token.
+    #[default]
+    Idle,
+    /// Waiting for a refresh to replace the expired token belonging to `from_session_version`.
+    AwaitingRefresh {
+        from_session_version: SessionVersion,
+    },
+    /// A refresh replaced the expired token, yet the new ID token for `for_session_version` still
+    /// failed with expiration.
+    Exhausted { for_session_version: SessionVersion },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+enum IdTokenValidationFailureAction {
+    /// Ignore missing data, in-progress logins or logouts, or re-evaluations while a refresh is in
+    /// flight.
+    Ignore,
+    /// Refetch the JWK set to recover from Keycloak key rotation.
+    RefetchJwkSet { token_kid: Option<String> },
+    /// Wait for (or start) a token refresh to replace an expired cached ID token.
+    RefreshOrWait,
+    /// Leave the error in `NotAuthenticated::last_id_token_error` without redirecting away.
+    KeepError,
+    /// End the Keycloak session to force reauthentication.
+    EndSession,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct IdTokenValidationFailureContext {
+    auth_callback_in_progress: bool,
+    is_fresh_login: bool,
+    refresh_token_expired: bool,
+    session_version: SessionVersion,
+    expired_refresh_state: ExpiredTokenRefreshState,
+    jwk_set_age: Option<time::Duration>,
+    min_jwk_set_age_for_refetch: time::Duration,
+}
+
+fn decide_id_token_validation_failure<O: rootcause::markers::ReportOwnershipMarker>(
+    err: &Report<IdTokenClaimsError, O>,
+    ctx: IdTokenValidationFailureContext,
+) -> (IdTokenValidationFailureAction, ExpiredTokenRefreshState) {
+    if ctx.auth_callback_in_progress {
+        return (
+            IdTokenValidationFailureAction::Ignore,
+            ctx.expired_refresh_state,
+        );
+    }
+
+    match err.current_context() {
+        IdTokenClaimsError::NoToken => (
+            IdTokenValidationFailureAction::Ignore,
+            ExpiredTokenRefreshState::Idle,
+        ),
+        IdTokenClaimsError::NoJwkSet => (
+            IdTokenValidationFailureAction::Ignore,
+            ctx.expired_refresh_state,
+        ),
+        IdTokenClaimsError::Validation
+        | IdTokenClaimsError::NonceMismatch
+        | IdTokenClaimsError::MissingNonce => {
+            let unknown_key = err.iter_reports().find_map(|report| {
+                match report.downcast_current_context::<JwtValidationError>() {
+                    Some(JwtValidationError::NoMatchingJwk { token_kid }) => {
+                        Some(token_kid.clone())
+                    }
+                    _ => None,
+                }
+            });
+            if let Some(token_kid) = unknown_key
+                && ctx
+                    .jwk_set_age
+                    .is_some_and(|age| age > ctx.min_jwk_set_age_for_refetch)
+            {
+                return (
+                    IdTokenValidationFailureAction::RefetchJwkSet { token_kid },
+                    ctx.expired_refresh_state,
+                );
+            }
+
+            if ctx.is_fresh_login {
+                return (
+                    IdTokenValidationFailureAction::KeepError,
+                    ExpiredTokenRefreshState::Idle,
+                );
+            }
+
+            if token_validation::is_id_token_expired(err) {
+                return match ctx.expired_refresh_state {
+                    ExpiredTokenRefreshState::AwaitingRefresh {
+                        from_session_version,
+                    } if from_session_version == ctx.session_version => (
+                        IdTokenValidationFailureAction::Ignore,
+                        ExpiredTokenRefreshState::AwaitingRefresh {
+                            from_session_version,
+                        },
+                    ),
+                    ExpiredTokenRefreshState::AwaitingRefresh { .. } => (
+                        IdTokenValidationFailureAction::KeepError,
+                        ExpiredTokenRefreshState::Exhausted {
+                            for_session_version: ctx.session_version,
+                        },
+                    ),
+                    ExpiredTokenRefreshState::Exhausted {
+                        for_session_version,
+                    } if for_session_version == ctx.session_version => (
+                        IdTokenValidationFailureAction::KeepError,
+                        ExpiredTokenRefreshState::Exhausted {
+                            for_session_version,
+                        },
+                    ),
+                    ExpiredTokenRefreshState::Idle | ExpiredTokenRefreshState::Exhausted { .. }
+                        if !ctx.refresh_token_expired =>
+                    {
+                        (
+                            IdTokenValidationFailureAction::RefreshOrWait,
+                            ExpiredTokenRefreshState::AwaitingRefresh {
+                                from_session_version: ctx.session_version,
+                            },
+                        )
+                    }
+                    ExpiredTokenRefreshState::Idle | ExpiredTokenRefreshState::Exhausted { .. } => {
+                        (
+                            IdTokenValidationFailureAction::EndSession,
+                            ExpiredTokenRefreshState::Idle,
+                        )
+                    }
+                };
+            }
+
+            (
+                IdTokenValidationFailureAction::EndSession,
+                ExpiredTokenRefreshState::Idle,
+            )
+        }
+    }
+}
+
+/// Replaces the transient callback URL in browser history so Back never replays spent OIDC
+/// query parameters.
+fn callback_cleanup_navigate_options() -> leptos_router::NavigateOptions {
+    leptos_router::NavigateOptions {
+        replace: true,
+        ..leptos_router::NavigateOptions::default()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use assertr::{
+        matchers::{IsTrue, eq},
+        prelude::*,
+    };
+    use rootcause::Report;
+    use time::Duration;
+
+    use super::*;
+
+    fn base_ctx() -> IdTokenValidationFailureContext {
+        IdTokenValidationFailureContext {
+            auth_callback_in_progress: false,
+            is_fresh_login: false,
+            refresh_token_expired: false,
+            session_version: SessionVersion::default(),
+            expired_refresh_state: ExpiredTokenRefreshState::Idle,
+            jwk_set_age: Some(Duration::seconds(30)),
+            min_jwk_set_age_for_refetch: Duration::seconds(10),
+        }
+    }
+
+    fn expired_report() -> Report<IdTokenClaimsError> {
+        Report::new_sendsync(jsonwebtoken::errors::Error::from(
+            jsonwebtoken::errors::ErrorKind::ExpiredSignature,
+        ))
+        .context(JwtValidationError::Decode)
+        .context(IdTokenClaimsError::Validation)
+    }
+
+    fn invalid_signature_report() -> Report<IdTokenClaimsError> {
+        Report::new_sendsync(jsonwebtoken::errors::Error::from(
+            jsonwebtoken::errors::ErrorKind::InvalidSignature,
+        ))
+        .context(JwtValidationError::Decode)
+        .context(IdTokenClaimsError::Validation)
+    }
+
+    fn unknown_key_report(kid: &str) -> Report<IdTokenClaimsError> {
+        Report::new_sendsync(JwtValidationError::NoMatchingJwk {
+            token_kid: Some(kid.to_owned()),
+        })
+        .context(IdTokenClaimsError::Validation)
+    }
+
+    #[test]
+    fn callback_cleanup_navigate_options_replaces_history_entry() {
+        // Arrange
+        let defaults = leptos_router::NavigateOptions::default();
+
+        // Act
+        let options = callback_cleanup_navigate_options();
+
+        // Assert
+        assert_that!(options).matches(partial!(leptos_router::NavigateOptions {
+            replace: IsTrue,
+            resolve: eq(defaults.resolve),
+            scroll: eq(defaults.scroll),
+            ..
+        }));
+    }
+
+    #[test]
+    fn decide_ignores_all_errors_while_auth_callback_is_in_progress() {
+        // Arrange
+        let ctx = IdTokenValidationFailureContext {
+            auth_callback_in_progress: true,
+            ..base_ctx()
+        };
+
+        // Act
+        let expired = decide_id_token_validation_failure(&expired_report(), ctx);
+        let invalid = decide_id_token_validation_failure(&invalid_signature_report(), ctx);
+        let nonce = decide_id_token_validation_failure(
+            &Report::new_sendsync(IdTokenClaimsError::NonceMismatch),
+            ctx,
+        );
+
+        // Assert
+        assert_that!(expired.0).is_equal_to(IdTokenValidationFailureAction::Ignore);
+        assert_that!(invalid.0).is_equal_to(IdTokenValidationFailureAction::Ignore);
+        assert_that!(nonce.0).is_equal_to(IdTokenValidationFailureAction::Ignore);
+    }
+
+    #[test]
+    fn decide_ignores_no_token_and_resets_refresh_state() {
+        // Arrange
+        let ctx = IdTokenValidationFailureContext {
+            expired_refresh_state: ExpiredTokenRefreshState::Exhausted {
+                for_session_version: SessionVersion::default(),
+            },
+            ..base_ctx()
+        };
+
+        // Act
+        let (action, next_state) = decide_id_token_validation_failure(
+            &Report::new_sendsync(IdTokenClaimsError::NoToken),
+            ctx,
+        );
+
+        // Assert
+        assert_that!(action).is_equal_to(IdTokenValidationFailureAction::Ignore);
+        assert_that!(next_state).is_equal_to(ExpiredTokenRefreshState::Idle);
+    }
+
+    #[test]
+    fn decide_refetches_jwk_set_on_unknown_key_when_set_is_old_even_on_fresh_login() {
+        // Arrange
+        let ctx = IdTokenValidationFailureContext {
+            is_fresh_login: true,
+            jwk_set_age: Some(Duration::seconds(11)),
+            ..base_ctx()
+        };
+
+        // Act
+        let (action, _) = decide_id_token_validation_failure(&unknown_key_report("kid-new"), ctx);
+
+        // Assert
+        assert_that!(action).is_equal_to(IdTokenValidationFailureAction::RefetchJwkSet {
+            token_kid: Some("kid-new".to_owned()),
+        });
+    }
+
+    #[test]
+    fn decide_waits_for_refresh_when_cached_id_token_expired_and_refresh_token_valid() {
+        // Arrange
+        let v1 = SessionVersion::default().increment();
+        let ctx = IdTokenValidationFailureContext {
+            session_version: v1,
+            refresh_token_expired: false,
+            expired_refresh_state: ExpiredTokenRefreshState::Idle,
+            ..base_ctx()
+        };
+
+        // Act
+        let (action, next_state) = decide_id_token_validation_failure(&expired_report(), ctx);
+
+        // Assert
+        assert_that!(action).is_equal_to(IdTokenValidationFailureAction::RefreshOrWait);
+        assert_that!(next_state).is_equal_to(ExpiredTokenRefreshState::AwaitingRefresh {
+            from_session_version: v1,
+        });
+    }
+
+    #[test]
+    fn decide_ignores_revalidation_of_same_expired_token_while_refresh_is_in_flight() {
+        // Arrange
+        let v1 = SessionVersion::default().increment();
+        let ctx = IdTokenValidationFailureContext {
+            session_version: v1,
+            expired_refresh_state: ExpiredTokenRefreshState::AwaitingRefresh {
+                from_session_version: v1,
+            },
+            ..base_ctx()
+        };
+
+        // Act
+        let (action, next_state) = decide_id_token_validation_failure(&expired_report(), ctx);
+
+        // Assert
+        assert_that!(action).is_equal_to(IdTokenValidationFailureAction::Ignore);
+        assert_that!(next_state).is_equal_to(ExpiredTokenRefreshState::AwaitingRefresh {
+            from_session_version: v1,
+        });
+    }
+
+    #[test]
+    fn decide_keeps_error_when_refreshed_token_is_still_expired() {
+        // Arrange
+        let v1 = SessionVersion::default().increment();
+        let v2 = v1.increment();
+        let ctx = IdTokenValidationFailureContext {
+            session_version: v2,
+            expired_refresh_state: ExpiredTokenRefreshState::AwaitingRefresh {
+                from_session_version: v1,
+            },
+            ..base_ctx()
+        };
+
+        // Act
+        let (action, next_state) = decide_id_token_validation_failure(&expired_report(), ctx);
+
+        // Assert
+        assert_that!(action).is_equal_to(IdTokenValidationFailureAction::KeepError);
+        assert_that!(next_state).is_equal_to(ExpiredTokenRefreshState::Exhausted {
+            for_session_version: v2,
+        });
+    }
+
+    #[test]
+    fn decide_ends_session_when_cached_id_token_and_refresh_token_are_both_expired() {
+        // Arrange
+        let ctx = IdTokenValidationFailureContext {
+            refresh_token_expired: true,
+            ..base_ctx()
+        };
+
+        // Act
+        let (action, next_state) = decide_id_token_validation_failure(&expired_report(), ctx);
+
+        // Assert
+        assert_that!(action).is_equal_to(IdTokenValidationFailureAction::EndSession);
+        assert_that!(next_state).is_equal_to(ExpiredTokenRefreshState::Idle);
+    }
+
+    #[test]
+    fn decide_keeps_error_for_fresh_login_validation_failures() {
+        // Arrange
+        let ctx = IdTokenValidationFailureContext {
+            is_fresh_login: true,
+            jwk_set_age: Some(Duration::seconds(2)),
+            ..base_ctx()
+        };
+
+        // Act
+        let expired = decide_id_token_validation_failure(&expired_report(), ctx);
+        let invalid = decide_id_token_validation_failure(&invalid_signature_report(), ctx);
+        let nonce = decide_id_token_validation_failure(
+            &Report::new_sendsync(IdTokenClaimsError::NonceMismatch),
+            ctx,
+        );
+        let missing_nonce = decide_id_token_validation_failure(
+            &Report::new_sendsync(IdTokenClaimsError::MissingNonce),
+            ctx,
+        );
+        let fresh_unknown_key =
+            decide_id_token_validation_failure(&unknown_key_report("kid-bad"), ctx);
+
+        // Assert
+        assert_that!(expired.0).is_equal_to(IdTokenValidationFailureAction::KeepError);
+        assert_that!(invalid.0).is_equal_to(IdTokenValidationFailureAction::KeepError);
+        assert_that!(nonce.0).is_equal_to(IdTokenValidationFailureAction::KeepError);
+        assert_that!(missing_nonce.0).is_equal_to(IdTokenValidationFailureAction::KeepError);
+        assert_that!(fresh_unknown_key.0).is_equal_to(IdTokenValidationFailureAction::KeepError);
+    }
+
+    #[test]
+    fn decide_ends_session_for_non_expired_cached_token_failures() {
+        // Arrange
+        let ctx = IdTokenValidationFailureContext {
+            is_fresh_login: false,
+            jwk_set_age: Some(Duration::seconds(2)),
+            ..base_ctx()
+        };
+
+        // Act
+        let invalid = decide_id_token_validation_failure(&invalid_signature_report(), ctx);
+        let nonce = decide_id_token_validation_failure(
+            &Report::new_sendsync(IdTokenClaimsError::NonceMismatch),
+            ctx,
+        );
+        let fresh_unknown_key =
+            decide_id_token_validation_failure(&unknown_key_report("kid-bad"), ctx);
+
+        // Assert
+        assert_that!(invalid.0).is_equal_to(IdTokenValidationFailureAction::EndSession);
+        assert_that!(nonce.0).is_equal_to(IdTokenValidationFailureAction::EndSession);
+        assert_that!(fresh_unknown_key.0).is_equal_to(IdTokenValidationFailureAction::EndSession);
+    }
+
+    #[test]
+    fn decide_ignores_no_jwk_set_and_preserves_refresh_state() {
+        // Arrange
+        let v1 = SessionVersion::default().increment();
+        let awaiting = ExpiredTokenRefreshState::AwaitingRefresh {
+            from_session_version: v1,
+        };
+        let ctx = IdTokenValidationFailureContext {
+            expired_refresh_state: awaiting,
+            ..base_ctx()
+        };
+
+        // Act
+        let (action, next_state) = decide_id_token_validation_failure(
+            &Report::new_sendsync(IdTokenClaimsError::NoJwkSet),
+            ctx,
+        );
+
+        // Assert
+        assert_that!(action).is_equal_to(IdTokenValidationFailureAction::Ignore);
+        assert_that!(next_state).is_equal_to(awaiting);
+    }
+
+    #[test]
+    fn decide_keeps_error_while_expired_refresh_state_is_exhausted_for_same_session() {
+        // Arrange
+        let v1 = SessionVersion::default().increment();
+        let ctx = IdTokenValidationFailureContext {
+            session_version: v1,
+            expired_refresh_state: ExpiredTokenRefreshState::Exhausted {
+                for_session_version: v1,
+            },
+            ..base_ctx()
+        };
+
+        // Act
+        let (action, next_state) = decide_id_token_validation_failure(&expired_report(), ctx);
+
+        // Assert
+        assert_that!(action).is_equal_to(IdTokenValidationFailureAction::KeepError);
+        assert_that!(next_state).is_equal_to(ExpiredTokenRefreshState::Exhausted {
+            for_session_version: v1,
+        });
+    }
+
+    #[test]
+    fn decide_waits_for_refresh_when_new_session_replaces_exhausted_token() {
+        // Arrange
+        let v1 = SessionVersion::default().increment();
+        let v2 = v1.increment();
+        let ctx = IdTokenValidationFailureContext {
+            session_version: v2,
+            expired_refresh_state: ExpiredTokenRefreshState::Exhausted {
+                for_session_version: v1,
+            },
+            ..base_ctx()
+        };
+
+        // Act
+        let (action, next_state) = decide_id_token_validation_failure(&expired_report(), ctx);
+
+        // Assert
+        assert_that!(action).is_equal_to(IdTokenValidationFailureAction::RefreshOrWait);
+        assert_that!(next_state).is_equal_to(ExpiredTokenRefreshState::AwaitingRefresh {
+            from_session_version: v2,
+        });
+    }
 }

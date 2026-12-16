@@ -54,7 +54,7 @@ pub mod reqwest {
 #[cfg(feature = "internals")]
 pub mod internals {
     pub use crate::{
-        code_verifier::{CodeChallenge, CodeVerifier},
+        code_verifier::{CodeChallenge, CodeChallengeMethod, CodeVerifier},
         internal::{
             code_verifier_manager::CodeVerifierManager, csrf_token_manager::CsrfTokenManager,
             derived_urls::DerivedUrls, jwk_set_manager::JwkSetManager, nonce_manager::NonceManager,

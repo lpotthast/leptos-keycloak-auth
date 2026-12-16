@@ -44,18 +44,12 @@ mod tests {
     #[test]
     fn generate_logout_token_on_creation() {
         let token = CsrfToken::new();
-        assert_that!(token.as_str()).is_not_empty().has_length(43);
+        assert_that!(token.as_str()).has_length(43);
     }
 
     #[test]
     fn tokens_are_unique() {
-        let mut tokens = HashSet::new();
-
-        for _ in 0..100 {
-            assert_that!(tokens.insert(CsrfToken::new()))
-                .with_detail_message("Generated duplicate token.")
-                .with_detail_message(format!("{tokens:?}"))
-                .is_true();
-        }
+        let tokens: HashSet<CsrfToken> = (0..100).map(|_| CsrfToken::new()).collect();
+        assert_that!(tokens).has_length(100);
     }
 }

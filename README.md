@@ -121,13 +121,16 @@ pub fn HomePage() -> impl IntoView {
     }
 }
 
+// Add `rel="external"` on login and logout links so `leptos_router` performs a full browser
+// navigation even when Keycloak shares an origin with the frontend (for example, behind a reverse
+// proxy at `/idm/`).
 #[component]
 pub fn LoginButton() -> impl IntoView {
     let auth = use_keycloak_auth();
     let login_url = move || auth.login_url.get().map(|url: Url| url.to_string()).unwrap_or_default();
     let login_url_unavailable = move || auth.login_url.get().is_none();
     view! {
-        <a href=login_url aria-disabled=login_url_unavailable>"Log In"</a>
+        <a href=login_url rel="external" aria-disabled=login_url_unavailable>"Log In"</a>
     }
 }
 
@@ -135,9 +138,9 @@ pub fn LoginButton() -> impl IntoView {
 pub fn LogoutButton() -> impl IntoView {
     let auth = use_keycloak_auth();
     let logout_url = move || auth.logout_url.get().map(|url: Url| url.to_string()).unwrap_or_default();
-    let logout_url_unavailable = move || auth.login_url.get().is_none();
+    let logout_url_unavailable = move || auth.logout_url.get().is_none();
     view! {
-        <a href=logout_url aria-disabled=logout_url_unavailable>"Log out"</a>
+        <a href=logout_url rel="external" aria-disabled=logout_url_unavailable>"Log out"</a>
     }
 }
 ```
@@ -170,7 +173,7 @@ application. Answer `y` to continue with the tests or `n` to end the run.
 | 0.1           | 0.6                       |
 | 0.2           | 0.6                       |
 | 0.3 - 0.6     | 0.7                       |
-| 0.7 - 0.13    | 0.8                       |
+| 0.7 - 0.14    | 0.8                       |
 
 ## MSRV
 

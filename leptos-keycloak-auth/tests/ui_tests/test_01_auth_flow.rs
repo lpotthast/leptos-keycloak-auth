@@ -43,10 +43,10 @@ pub async fn auth_flow(page: &Page<'_>) -> Result<(), Report> {
     /* Token refreshes don't rerender the user component. */
     let token_valid_for_whole_seconds = my_account.read_token_valid_for_whole_seconds().await;
     assert_that!(token_valid_for_whole_seconds).is_in_range(1..=5);
-    my_account.expect_render_count(1).await;
-    // Sleep long enough to witness at least one token refresh.
-    tokio::time::sleep(Duration::from_secs(token_valid_for_whole_seconds + 1)).await;
-    my_account.expect_render_count(1).await;
+    // Keep checking across at least one token refresh to verify the render count never changes.
+    my_account
+        .expect_render_count_consistently(1, Duration::from_secs(token_valid_for_whole_seconds + 1))
+        .await;
 
     /* Logging out through the link button displaying in the logout url works. */
     my_account.click_logout().await;

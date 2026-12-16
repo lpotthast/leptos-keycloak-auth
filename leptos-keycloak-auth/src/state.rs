@@ -18,7 +18,7 @@ use crate::{
         derived_urls::DerivedUrl,
         token_manager::{SessionVersion, drop_token_if_session_ended},
     },
-    logout,
+    logout::LogoutNavigation,
     token::TokenData,
     token_claims::KeycloakIdTokenClaims,
     token_validation::IdTokenClaimsError,
@@ -48,10 +48,18 @@ pub struct KeycloakAuth {
     /// URL for initiating the authentication process,
     /// directing the user to the authentication provider's login page.
     /// It may be None until OIDC discovery happened and the URL could be computed.
+    ///
+    /// Add `rel="external"` to anchor tags using this URL when Keycloak shares an origin with the
+    /// frontend so `leptos_router` performs a full browser navigation instead of a client-side
+    /// route change.
     pub login_url: Signal<Option<Url>>,
 
     /// URL for initiating the logout process.
     /// It may be None until OIDC discovery happened and the URL could be computed.
+    ///
+    /// Add `rel="external"` to anchor tags using this URL when Keycloak shares an origin with the
+    /// frontend so `leptos_router` performs a full browser navigation instead of a client-side
+    /// route change.
     pub logout_url: Signal<Option<Url>>,
 
     pub(crate) state: Signal<KeycloakAuthState>,
@@ -93,10 +101,6 @@ pub struct KeycloakAuth {
 
     pub(crate) token_manager: crate::internal::token_manager::TokenManager,
 
-    #[allow(
-        unused,
-        reason = "Kept on KeycloakAuth so reactive managers stay alive and accessible via internals."
-    )]
     pub(crate) csrf_token_manager: crate::internal::csrf_token_manager::CsrfTokenManager,
 
     #[allow(
@@ -118,8 +122,8 @@ pub struct KeycloakAuth {
 /// A [`Url`] representing the current page's origin and path (query and fragment are excluded).
 ///
 /// # Panics
-/// Panics if the current URL cannot be parsed as a valid URL. This should not occur
-/// in normal usage as the URL is constructed from the current route.
+/// If the current URL cannot be parsed as a valid URL. This should not occur in normal usage as the
+/// URL is constructed from the current route.
 #[must_use]
 pub fn current_url() -> Url {
     let current = use_url().get();
@@ -199,46 +203,64 @@ impl KeycloakAuth {
     /// let auth = use_keycloak_auth();
     /// auth.end_session_and_go_to(Url::parse("/").unwrap());
     /// ```
+    #[cfg_attr(
+        feature = "ssr",
+        expect(
+            clippy::needless_pass_by_value,
+            reason = "Consumed by value in the client implementation."
+        )
+    )]
     pub fn end_session_and_go_to(&self, path: Url) {
-        let navigation_target = match (
-            self.derived_urls.end_session_endpoint.get_untracked(),
-            // We MUST clone here, as the `token_manager.forget()` will later clear the token data!
-            self.token_manager.token.get_untracked(),
-        ) {
-            (Ok(end_session_endpoint), Some(token)) => logout::create_logout_url(
-                end_session_endpoint,
-                path,
-                Some(token.id_token.as_str()),
-                &self.csrf_token_manager.logout_token().read_untracked(),
-            ),
-            _ => {
-                self.forget_session();
-                path
-            }
-        };
         #[cfg(feature = "ssr")]
         {
             unimplemented!(
                 "The `end_session` and `end_session_and_go_to` fn's are not implemented in SSR yet. Ensure that these are only called on the client. If you see this in your logs, there is a bug."
             );
-
-            // Note: When full SSR support is implemented:
-            // // Let's use the redirect utility from our specific server integration,
-            // // e.g., leptos_axum::redirect.
-            // tracing::trace!(
-            //     "Redirecting to '{}' using leptos_axum.",
-            //     navigation_target.as_str()
-            // );
-            // leptos_axum::redirect(navigation_target.as_str());
         }
         #[cfg(not(feature = "ssr"))]
         {
-            let navigate = use_navigate();
-            tracing::trace!(
-                "Redirecting to '{}' using leptos_router.",
-                navigation_target.as_str()
+            self.csrf_token_manager.ensure_active_token();
+
+            let navigation = LogoutNavigation::plan(
+                self.derived_urls.end_session_endpoint.get_untracked(),
+                self.token_manager
+                    .token
+                    .read_untracked()
+                    .as_ref()
+                    .map(|it| it.id_token.as_str()),
+                path,
+                &self.csrf_token_manager.logout_token().read_untracked(),
             );
-            navigate(navigation_target.as_str(), NavigateOptions::default());
+
+            // Drop local token data before leaving the page so the logout callback never observes a
+            // stale token and a cancelled redirect leaves no invalid local session behind.
+            self.forget_session();
+
+            match navigation {
+                LogoutNavigation::EndSessionEndpoint(url) => {
+                    tracing::trace!(
+                        origin = ?url.origin(),
+                        path = ?url.path(),
+                        "Redirecting browser to end-session endpoint."
+                    );
+                    // Perform a full browser navigation rather than calling `use_navigate()`.
+                    // `leptos_router` only calls `location.set_href` when the target origin
+                    // differs from the current origin, so same-origin Keycloak deployments (such
+                    // as `/idm/` behind a reverse proxy) would otherwise route client-side and
+                    // hit the SPA's 404 fallback.
+                    if let Err(err) = window().location().set_href(url.as_str()) {
+                        tracing::error!(
+                            ?err,
+                            "Failed to redirect browser to end-session endpoint."
+                        );
+                    }
+                }
+                LogoutNavigation::LocalFallback(path) => {
+                    let navigate = use_navigate();
+                    tracing::trace!(path = ?path.as_str(), "Navigating using leptos_router.");
+                    navigate(path.as_str(), NavigateOptions::default());
+                }
+            }
         }
     }
 
@@ -353,26 +375,14 @@ pub enum KeycloakAuthState {
     /// introspection.
     NotAuthenticated(NotAuthenticated),
 
-    /// The `Indeterminate` state is entered on two scenarios.
+    /// Entered during transient phases when authentication status is not yet settled:
     ///
-    /// 1. `use_keycloak_auth` was used on the server (in an SSR context).
-    /// 2. We run on the client, received an authorization code (through a redirect from Keycloak)
-    ///    but are still pending precessing this authorization code (exchanging it with a token).
+    /// 1. On the server during SSR and on the client during hydration, before client storage is read.
+    /// 2. On the client while an authorization code from a login callback is being exchanged for tokens.
+    /// 3. On the client while a logout callback cleans up local session state on the next animation frame.
     ///
-    /// Having this additional state, in contrast to simply falling back to `NotAuthenticated` in
-    /// both cases just mentioned, allows our `<ShowWhenAuthenticated>` component to render
-    /// nothing (NOT using the fallback!) in such cases, which is desired as the fallback will
-    /// mostly show some "login page". Showing that always when not authenticated would lead to:
-    ///
-    /// 1. On SSR: Rendering "login page" regardless, even though the client may/will promptly
-    ///    replace it with the real/guarded content, assuming the user is already authenticated,
-    ///    leading to a small flicker of the page.
-    /// 1. On the client when authenticating: After getting the redirect from Keycloak
-    ///    (containing the "to be processed" authorization code), showing the `fallback` of
-    ///    `<ShowWhenAuthenticated>` even though we assume that the guarded content will be shown
-    ///    in a few milliseconds, ultimately leading to a small unnecessary flicker of the page.
-    ///
-    /// Therefore, `<ShowWhenAuthenticated>` simply renders nothing in these case.
+    /// Separating this state from `NotAuthenticated` lets `<MaybeAuthenticated>` and
+    /// `<Unauthenticated>` avoid flashing a login view while auth state settles.
     Indeterminate,
 }
 

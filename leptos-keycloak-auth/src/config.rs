@@ -46,15 +46,15 @@ impl LifeLeft {
     /// use std::time::Duration;
     /// use leptos_keycloak_auth::LifeLeft;
     ///
-    /// let lifetime = Duration::from_hours(1);
-    /// let left = Duration::from_mins(10);
+    /// let lifetime = Duration::from_secs(60 * 60);
+    /// let left = Duration::from_secs(10 * 60);
     ///
     /// // Check with percentage threshold (25% = 15 minutes). But 10 min < 15 min!
     /// let by_percentage = LifeLeft::Percentage(0.25);
     /// assert!(by_percentage.nearly_expired(lifetime, left));
     ///
-    /// // Check with absolute duration threshold (5 minutes). But 10 min < 15 min!
-    /// let by_duration = LifeLeft::Duration(Duration::from_mins(15));
+    /// // Check with absolute duration threshold (15 minutes). But 10 min < 15 min!
+    /// let by_duration = LifeLeft::Duration(Duration::from_secs(15 * 60));
     /// assert!(by_duration.nearly_expired(lifetime, left));
     /// ```
     #[must_use]
@@ -481,11 +481,13 @@ mod tests {
         }
 
         #[test]
-        #[should_panic(
-            expected = "Invalid `keycloak_server_url`, expected the URL of your Keycloak server (e.g. 'https://keycloak.example.com'): 'mailto:admin@example.com' cannot be a base URL, so no paths can be appended to it."
-        )]
         fn new_panics_with_clear_message_when_keycloak_server_url_is_not_a_base_url() {
-            let _ = Options::new(options("mailto:admin@example.com"));
+            assert_that!(|| Options::new(options("mailto:admin@example.com")))
+                .panics()
+                .message()
+                .is_equal_to(
+                    "Invalid `keycloak_server_url`, expected the URL of your Keycloak server (e.g. 'https://keycloak.example.com'): 'mailto:admin@example.com' cannot be a base URL, so no paths can be appended to it.",
+                );
         }
 
         #[test]

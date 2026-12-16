@@ -19,6 +19,23 @@ and this project adheres to [Semantic Versioning](https://semver.org/).
 
 - `CodeVerifier::generate` now produces the requested length for all RFC 7636 lengths (`43..=128`), including lengths
   where `LENGTH % 4 == 1`, by base64url-encoding raw random bytes and truncating to `LENGTH`.
+- `KeycloakAuth::end_session_and_go_to` now forgets local token data before redirecting and logout callbacks guard
+  against re-running the ID token validation effect before cleanup completes, eliminating logout redirect loops and
+  false-positive `suspicious_logout` warnings when logging out with an invalid or expired ID token.
+- Expired cached ID tokens with a still-valid refresh token now wait for token refresh instead of immediately ending the
+  Keycloak session.
+- `KeycloakAuth::end_session_and_go_to` now navigates directly with `window().location().set_href` when redirecting to
+  Keycloak's `end_session_endpoint`, fixing programmatic logout when Keycloak shares an origin with the frontend.
+- Login, logout, and error callbacks now strip their query parameters with `replace: true` so browser Back navigation
+  does not replay spent `code`, `state`, or `error` parameters.
+- `CsrfTokenManager` now issues an independent in-memory outgoing logout token per tab and validates callbacks against a
+  bounded set of active tokens in `localStorage` (consuming each token on match to prevent replay), preventing
+  concurrent multi-tab logouts from triggering false-positive `suspicious_logout` warnings while supporting logout links
+  opened in a new tab.
+- Freshly exchanged login tokens now stay in memory until ID token validation succeeds (and refreshed tokens that still
+  fail `ExpiredSignature` suppress further auto-refreshes), keeping validation errors visible in
+  `NotAuthenticated::last_id_token_error` without immediately redirecting away to logout or broadcasting unverified
+  tokens to other tabs.
 
 ## [0.14.1] - 2026-10-12
 

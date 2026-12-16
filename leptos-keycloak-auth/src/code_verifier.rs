@@ -6,8 +6,7 @@
 /// challenge that's sent during authorization.
 ///
 /// # Params
-/// - `LENGTH` - Must be between 43 and 128. Validated at compile time through
-///   [`generate`](CodeVerifier::generate).
+/// - `LENGTH` - Must be between 43 and 128. Validated at compile time when generating a verifier.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct CodeVerifier<const LENGTH: usize = 128> {
     code_verifier: String,
@@ -147,9 +146,12 @@ impl CodeChallenge {
 mod tests {
     use std::collections::HashSet;
 
-    use assertr::prelude::*;
+    use assertr::{
+        matchers::{each, predicate},
+        prelude::*,
+    };
 
-    use super::{CodeChallengeMethod, CodeVerifier};
+    use super::{CodeChallenge, CodeChallengeMethod, CodeVerifier};
 
     fn is_unpadded_base64url(s: &str) -> bool {
         s.bytes()
@@ -210,31 +212,23 @@ mod tests {
         ];
 
         // Assert
-        for value in values {
-            assert_that!(is_unpadded_base64url(value))
-                .with_detail_message(format!("Unexpected character in verifier: {value:?}"))
-                .is_true();
-        }
-        for challenge in challenges {
-            let encoded = challenge.code_challenge();
-            assert_that!(is_unpadded_base64url(encoded))
-                .with_detail_message(format!("Unexpected character in challenge: {encoded:?}"))
-                .is_true();
-        }
+        let unpadded_base64url = predicate(|s: &&str| is_unpadded_base64url(s))
+            .described_as("uses only unpadded base64url characters")
+            .rejected_as("contains non-base64url characters");
+        assert_that!(values).matches(each(&unpadded_base64url));
+        assert_that!(challenges.each_ref().map(CodeChallenge::code_challenge))
+            .matches(each(&unpadded_base64url));
     }
 
     #[test]
     fn generated_verifiers_are_unique() {
-        // Arrange
-        let mut verifiers = HashSet::new();
+        // Act
+        let verifiers: HashSet<String> = (0..100)
+            .map(|_| CodeVerifier::<128>::generate().code_verifier().to_owned())
+            .collect();
 
-        // Act & Assert
-        for _ in 0..100 {
-            let verifier = CodeVerifier::<128>::generate();
-            assert_that!(verifiers.insert(verifier.code_verifier().to_owned()))
-                .with_detail_message("Generated duplicate code verifier.")
-                .is_true();
-        }
+        // Assert
+        assert_that!(verifiers).has_length(100);
     }
 
     #[test]

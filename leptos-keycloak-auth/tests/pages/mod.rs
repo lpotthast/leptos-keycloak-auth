@@ -47,6 +47,27 @@ impl<'d> Page<'d> {
         self.wait_for_hydration().await;
     }
 
+    /// Navigate to an arbitrary URL after verifying the current page is healthy.
+    pub async fn goto_url(&self, url: &str) {
+        self.expect_healthy().await;
+        self.driver
+            .goto(url)
+            .step("navigate_url")
+            .detail(url)
+            .await
+            .unwrap_or_else(|err| panic!("Navigating to '{url}': {err:?}"));
+    }
+
+    /// Navigate one entry back in browser history after verifying the current page is healthy.
+    pub async fn back(&self) {
+        self.expect_healthy().await;
+        self.driver
+            .back()
+            .step("back")
+            .await
+            .unwrap_or_else(|err| panic!("Navigating back in browser history: {err:?}"));
+    }
+
     /// Wait until the test-frontend's page hydrated, so that its event handlers are attached.
     pub async fn wait_for_hydration(&self) {
         self.driver
@@ -65,8 +86,7 @@ impl<'d> Page<'d> {
             .matches(expected)
             .step("wait_for_url")
             .await
-            .actual()
-            .clone()
+            .unwrap_inner()
     }
 
     pub async fn element_with_id(&self, id: &str) -> WebElement {

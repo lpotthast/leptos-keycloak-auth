@@ -12,8 +12,9 @@ use rootcause_tracing::{RootcauseLayer, SpanCollector};
 use tracing_subscriber::layer::SubscriberExt;
 
 use crate::{
-    harness::with_page, keycloak_container::KeycloakContainer,
-    ui_tests::test_01_auth_flow::AuthFlow,
+    harness::with_page,
+    keycloak_container::KeycloakContainer,
+    ui_tests::{test_01_auth_flow::AuthFlow, test_02_session_edge_cases::SessionEdgeCases},
 };
 
 mod backend;
@@ -80,7 +81,9 @@ async fn test_integration() -> Result<(), Report> {
         .map_err(Report::into_dynamic)
         .context("Starting test-frontend")?;
 
-    let tests = BrowserTests::sequential().with(with_page(AuthFlow));
+    let tests = BrowserTests::sequential()
+        .with(with_page(AuthFlow))
+        .with(with_page(SessionEdgeCases));
 
     BrowserTestRunner::new(Cancellation::on_shutdown_signals())
         .with_visibility(Visibility::from_env()?.unwrap_or_default())

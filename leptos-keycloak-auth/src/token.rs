@@ -94,7 +94,10 @@ impl TokenData {
 
 #[cfg(test)]
 mod tests {
-    use assertr::prelude::*;
+    use assertr::{
+        matchers::{IsSome, eq},
+        prelude::*,
+    };
     use time::Duration;
 
     use super::*;
@@ -124,7 +127,7 @@ mod tests {
         let token = make_token_data(300, None);
         let left = token.access_token_time_left();
         // Should be close to 300 seconds (within a reasonable margin for test execution time).
-        assert_that!(left.whole_seconds()).is_greater_or_equal_to(299);
+        assert_that!(left).is_greater_or_equal_to(Duration::seconds(299));
     }
 
     #[test]
@@ -141,22 +144,23 @@ mod tests {
             source: Url::parse("https://example.com").unwrap(),
         };
         let left = token.access_token_time_left();
-        assert_that!(left.whole_seconds()).is_less_than(0);
+        assert_that!(left).is_less_than(Duration::ZERO);
     }
 
     #[test]
     fn estimated_access_token_lifetime() {
         let token = make_token_data(300, None);
         let lifetime = token.estimated_access_token_lifetime();
-        assert_that!(lifetime.whole_seconds()).is_equal_to(300);
+        assert_that!(lifetime).is_equal_to(Duration::seconds(300));
     }
 
     #[test]
     fn refresh_token_time_left_some_when_present() {
         let token = make_token_data(300, Some(1800));
         let left = token.refresh_token_time_left();
-        assert_that!(left).is_some();
-        assert_that!(left.unwrap().whole_seconds()).is_greater_or_equal_to(1799);
+        assert_that!(left)
+            .some()
+            .is_greater_or_equal_to(Duration::seconds(1799));
     }
 
     #[test]
@@ -170,8 +174,9 @@ mod tests {
     fn estimated_refresh_token_lifetime_some_when_present() {
         let token = make_token_data(300, Some(1800));
         let lifetime = token.estimated_refresh_token_lifetime();
-        assert_that!(lifetime).is_some();
-        assert_that!(lifetime.unwrap().whole_seconds()).is_equal_to(1800);
+        assert_that!(lifetime)
+            .some()
+            .is_equal_to(Duration::seconds(1800));
     }
 
     #[test]
@@ -202,12 +207,16 @@ mod tests {
             discovery.clone(),
         );
 
-        assert_that!(token.access_token.as_str()).is_equal_to("at");
-        assert_that!(token.refresh_token.as_str()).is_equal_to("rt");
-        assert_that!(token.id_token.as_str()).is_equal_to("idt");
-        assert_that!(token.grant_type).is_equal_to(GrantType::AuthorizationCode);
-        assert_that!(token.source).is_equal_to(discovery);
-        assert_that!(token.refresh_expires_at).is_some();
+        assert_that!(token).matches(partial!(TokenData {
+            access_token: eq("at"),
+            access_token_expires_at: _,
+            refresh_token: eq("rt"),
+            refresh_expires_at: IsSome,
+            id_token: eq("idt"),
+            time_received: _,
+            grant_type: eq(GrantType::AuthorizationCode),
+            source: eq(&discovery),
+        }));
     }
 
     #[test]

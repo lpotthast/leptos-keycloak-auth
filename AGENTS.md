@@ -10,6 +10,15 @@ Record new conventions and corrections in the repository, never in local agent m
 2. Add to a guide in `documentation/guides/`.
 3. Add here only when the rule applies to nearly every task (keep this file under **20 KB**).
 
+## Shared engineering guidance
+
+When available, read `~/dev/engineering/GUIDANCE.md`. Relative to that checkout, use `languages/rust.md`
+and `stack/rust.md` for Rust changes and `domains/libraries.md` for public API or release work.
+Use `stack/leptos.md` for reactive lifetimes and hydration. For the test frontend, add `stack/leptonic.md`
+and `stack/styling.md`. Read `stack/browser-testing.md` for browser flows.
+Local contracts and commands take precedence. If the handbook is unavailable, mention that and follow
+this file independently. No extra checkout is required.
+
 ## Guides to read on demand
 
 Before acting on a task that touches these areas, read every matching guide:
@@ -22,36 +31,13 @@ Before acting on a task that touches these areas, read every matching guide:
 
 ## Way of working
 
-Own the outcome, not just the instructions. Understand why a change is wanted, challenge assumptions when a better
-approach exists, and leave the code better than you found it. User preferences override these defaults.
+Search for the owner of the behavior first. Model the valid states directly. Keep token validation,
+URL derivation and state transitions independent of browser storage, clocks, HTTP calls and containers.
+Check assumptions against the pinned source. Estimate the perfect execution time before measuring.
 
-**Finding the solution**
-
-- **Find the smallest, clearest model.** Prefer sharper types, clear module roles, one code path per job, and fewer
-  layers over guards and special cases on a coarse model. Search the repository first; extend or extract code rather
-  than copying it.
-- **Design for performance early.** Target optimal performance from the start in library code, builds, and tests
-  (`O(1)`, `O(log n)`, or `O(n)`). State the **perfect execution time** before measuring; orders of magnitude slower
-  means a fundamental mistake ([`performance.md`](documentation/guides/performance.md)).
-- **Keep code pure and testable.** Isolate core logic (token validation, URL derivation, state transitions) from
-  external factors (browser storage, clocks, HTTP calls, containers).
-- **Verify rather than guess.** Prototype, measure, and inspect dependency source rather than assuming behavior.
-  Challenge wrong assumptions, propose better solutions, and ask when requirements are unclear.
-
-**Making the change**
-
-- **Complete without speculation.** Finish everything a request implies (refactoring, docs, tests) and nothing
-  speculative. Do not build code ahead of its caller or add guards for internal invariants; validate external and trust
-  boundaries instead.
-- **Fix obvious issues right away.** Fix bugs, flaky tests, and duplicates you uncover. Ask first only for design
-  choices, breaking public API changes, scope changes, or publishing.
-- **Implement the target solution.** Work without Band-Aids. Refactor boldly when code is misplaced or mis-modeled.
-  Flag much-larger scope first; ask before changing *what* the user requested.
-
-**Protecting the user's work**
-
-- Never kill user processes, delete user data, or push/publish releases unless asked.
-- Clean up temporary scratch files promptly.
+Work from a failing test. Fix bugs, flaky tests and duplication within scope. Update callers, tests and docs
+together. Avoid speculative features. Ask first about design decisions, breaking API changes, larger scope
+and publication. Protect user processes and data. Clean up temporary files you create.
 
 ## Building, testing, and formatting
 
@@ -153,10 +139,11 @@ Write plain, active-voice sentences describing the current design without histor
   parameters) drives login and logout state transitions.
 - `Authenticated` and `NotAuthenticated` hold inner signals so token refreshes do not re-render everything below them.
   Keep it that way.
-- All flow state (tokens, PKCE code verifier, nonce, logout CSRF token) lives in `localStorage`, observed across tabs.
-  Never use `sessionStorage` for it: all tabs share tokens, so they must share the values validating them. Every tab
-  validates the shared ID token against the nonce, and a logout regenerates these values only in the tab receiving the
-  logout callback.
+- All persisted flow state (tokens, PKCE code verifier, nonce, and the bounded set of valid logout CSRF tokens) lives
+  in `localStorage`, observed across tabs. Never use `sessionStorage` for it because Chrome can serve stale
+  `sessionStorage` from its back/forward cache, and all tabs share tokens so they must share the values validating them.
+  Every tab validates the shared ID token against the nonce, and each tab holds its own in-memory outgoing logout CSRF
+  token registered in the shared `localStorage` set so concurrent multi-tab logouts do not race.
 
 ## Test frontend conventions
 

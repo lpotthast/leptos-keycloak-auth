@@ -63,16 +63,31 @@ dependencies = [
 
 [[package]]
 name = "assertr"
-version = "0.8.0"
+version = "0.9.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "cc35f027e8a97b8ae5ce692f1754480720351129f476758077cf6336af16ec0d"
+checksum = "01c64f5ce02d9ca0b97f03700881d258a9dca301e62f5684cdaec3498c1f90db"
 dependencies = [
+ "assertr-macros",
  "borrow-for",
  "http",
  "num-traits",
+ "rootcause",
+ "serde",
  "serde_json",
  "thirtyfour",
  "toml",
+]
+
+[[package]]
+name = "assertr-macros"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "2edcf72fc0d7f12b5ab497ee880197a2e6ca84932701db33950988e865e0013b"
+dependencies = [
+ "proc-macro-crate",
+ "proc-macro2",
+ "quote",
+ "syn 3.0.10",
 ]
 
 [[package]]

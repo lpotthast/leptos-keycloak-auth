@@ -1,6 +1,9 @@
 use std::collections::HashMap;
 
-use assertr::{matchers::string::StartsWith, prelude::*};
+use assertr::{
+    matchers::{IsNotEmpty, string},
+    prelude::*,
+};
 use url::Url;
 
 use crate::{
@@ -23,13 +26,13 @@ impl KeycloakLogin<'_> {
             .expect("Joining the Keycloak auth endpoint URL");
         let url = self
             .page
-            .wait_for_url(StartsWith::new(auth_endpoint.as_str()))
+            .wait_for_url(string::starts_with(auth_endpoint.as_str()))
             .await;
 
         let query: HashMap<String, String> = url.query_pairs().into_owned().collect();
         assert_that!(query)
             .contains_entry("response_type", "code")
-            .contains_key("code_challenge")
+            .contains_entry_matching("code_challenge", IsNotEmpty)
             .contains_entry("code_challenge_method", "S256")
             .contains_entry("client_id", CLIENT_ID)
             .contains_entry("redirect_uri", self.page.url(my_account::PATH))

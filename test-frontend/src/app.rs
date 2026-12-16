@@ -346,6 +346,7 @@ pub fn MyAccountPage() -> impl IntoView {
                 href=move || logout_url.get().unwrap_or_default()
                 is_disabled=logout_url_unavailable
                 attr:id="logout"
+                attr:rel="external"
                 classes="button"
             >
                 "Logout"
@@ -363,6 +364,7 @@ pub fn MyAccountPage() -> impl IntoView {
                 href=move || malicious_logout_url.get().unwrap_or_default()
                 is_disabled=logout_url_unavailable
                 attr:id="force-malicious-logout"
+                attr:rel="external"
                 classes="button"
                 attr:data-variant="danger"
             >
@@ -412,6 +414,7 @@ pub fn LoginButton() -> impl IntoView {
         <Link
             href=move || login_url.get()
             is_disabled=login_url_unavailable
+            attr:rel="external"
             classes="button"
             attr:data-variant="primary"
         >
