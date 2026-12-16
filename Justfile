@@ -89,6 +89,8 @@ check:
   cargo check --manifest-path ./leptos-keycloak-auth/Cargo.toml --tests --features internals
   cargo check --manifest-path ./leptos-keycloak-auth/Cargo.toml --tests --features ssr
   cargo check --manifest-path ./leptos-keycloak-auth/Cargo.toml --tests --features ssr,internals
+  cargo check --manifest-path ./leptos-keycloak-auth/Cargo.toml --lib --target wasm32-unknown-unknown
+  cargo check --manifest-path ./leptos-keycloak-auth/Cargo.toml --lib --target wasm32-unknown-unknown --features internals
   cargo check --manifest-path ./test-frontend/Cargo.toml --config ./test-frontend/.cargo/config.toml --tests
   cargo check --manifest-path ./test-frontend/Cargo.toml --config ./test-frontend/.cargo/config.toml --tests --features ssr
   cargo check --manifest-path ./test-frontend/Cargo.toml --config ./test-frontend/.cargo/config.toml --lib --target wasm32-unknown-unknown --features hydrate
@@ -102,6 +104,8 @@ clippy:
   cargo clippy --manifest-path ./leptos-keycloak-auth/Cargo.toml --tests --features internals || status=1
   cargo clippy --manifest-path ./leptos-keycloak-auth/Cargo.toml --tests --features ssr || status=1
   cargo clippy --manifest-path ./leptos-keycloak-auth/Cargo.toml --tests --features ssr,internals || status=1
+  cargo clippy --manifest-path ./leptos-keycloak-auth/Cargo.toml --lib --target wasm32-unknown-unknown || status=1
+  cargo clippy --manifest-path ./leptos-keycloak-auth/Cargo.toml --lib --target wasm32-unknown-unknown --features internals || status=1
   cargo clippy --manifest-path ./test-frontend/Cargo.toml --config ./test-frontend/.cargo/config.toml --tests || status=1
   cargo clippy --manifest-path ./test-frontend/Cargo.toml --config ./test-frontend/.cargo/config.toml --tests --features ssr || status=1
   cargo clippy --manifest-path ./test-frontend/Cargo.toml --config ./test-frontend/.cargo/config.toml --lib --target wasm32-unknown-unknown --features hydrate || status=1

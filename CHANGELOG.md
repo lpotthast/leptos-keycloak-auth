@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/),
 and this project adheres to [Semantic Versioning](https://semver.org/).
 
+## [Unreleased]
+
+### Changed
+
+- Enable the browser Web Crypto backends (`js` on `getrandom` 0.2 and `wasm_js` on `getrandom` 0.4) directly in
+  `leptos-keycloak-auth` for `wasm*-unknown` targets. Downstream applications no longer need to add `getrandom` or
+  `js-sys` target dependencies to compile `leptos-keycloak-auth` for WASM.
+
 ## [0.14.1] - 2026-10-12
 
 ### Changed

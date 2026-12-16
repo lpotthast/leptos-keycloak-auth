@@ -59,10 +59,6 @@ tracing-subscriber = { version = "0.3.24", default-features = false, features = 
 tracing-wasm = { version = "0.2.1", default-features = false, features = [], optional = true }
 wasm-bindgen = { version = "0.2.130", default-features = false, features = [] }
 
-[target.'cfg(target_arch = "wasm32")'.dependencies]
-getrandom_02 = { package = "getrandom", version = "0.2.17", default-features = false, features = ["js"] }
-getrandom_04 = { package = "getrandom", version = "0.4.4", default-features = false, features = ["wasm_js"] }
-
 [lints.clippy]
 all = { level = "deny", priority = -1 }
 pedantic = { level = "deny", priority = -1 }

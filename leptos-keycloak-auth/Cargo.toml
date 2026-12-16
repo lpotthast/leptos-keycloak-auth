@@ -44,6 +44,13 @@ time = { version = "0.3.55", default-features = false, features = ["wasm-bindgen
 tracing = { version = "0.1.44", default-features = false, features = [] }
 url = { version = "2.5.8", default-features = false, features = ["serde"] }
 
+# Enable the browser Web Crypto backend for every `getrandom` major version in our wasm32 dependency graph
+# (`jsonwebtoken` pulls `0.2`, and `rand` pulls `0.4`). This crate already depends unconditionally on `wasm-bindgen`
+# and `js-sys` for browser targets.
+[target.'cfg(all(target_family = "wasm", target_os = "unknown"))'.dependencies]
+getrandom_02 = { package = "getrandom", version = "0.2.17", default-features = false, features = ["js"] }
+getrandom_04 = { package = "getrandom", version = "0.4.4", default-features = false, features = ["wasm_js"] }
+
 [dev-dependencies]
 assertr = { version = "0.8.0", default-features = false, features = ["std", "thirtyfour"] }
 axum = { version = "0.8.9", default-features = false, features = ["tokio", "http1", "http2", "tracing", "json"] }
