@@ -29,49 +29,39 @@ crate-type = ["cdylib", "rlib"]
 hydrate = ["dep:tracing-wasm", "leptos/hydrate", "leptonic/hydrate"]
 ssr = [
     "dep:axum",
-    "dep:axum-server",
     "dep:tokio",
-    "dep:tower",
-    "dep:tower-http",
     "dep:tracing-subscriber",
     "dep:leptos_axum",
     "leptos/ssr",
     "leptos_meta/ssr",
     "leptos_router/ssr",
     "leptos-keycloak-auth/ssr",
-    "leptos-use/ssr",
     "leptonic/ssr",
 ]
 
 [dependencies]
-axum = { version = "0.8.9", default-features = false, features = [], optional = true }
-axum-server = { version = "0.8.0", default-features = false, features = ["tls-rustls"], optional = true }
+axum = { version = "0.8.9", default-features = false, features = ["http1", "tokio"], optional = true }
 console_error_panic_hook = { version = "0.1.7", default-features = false, features = [] }
 dotenv_codegen = { version = "0.15.0", default-features = false, features = [] }
 dotenvy = { version = "0.15.7", default-features = false, features = [] }
-indoc = { version = "2.0.8", default-features = false, features = [] }
+indoc = { version = "2.0.9", default-features = false, features = [] }
 leptonic = { git = "https://github.com/lpotthast/leptonic", branch = "hooks", default-features = false, features = ["atoms"] }
-leptos = { version = "0.8.22", default-features = false, features = [] }
+leptos = { version = "0.8.23", default-features = false, features = [] }
 leptos-keycloak-auth = { path = "../leptos-keycloak-auth", default-features = false, features = ["internals"] }
 leptos-routes = { version = "0.4.2", default-features = false, features = [] }
-leptos-use = { version = "0.19.2", default-features = false, features = [] }
 leptos_axum = { version = "0.8.10", default-features = false, features = ["default"], optional = true }
 leptos_meta = { version = "0.8.7", default-features = false, features = [] }
 leptos_router = { version = "0.8.17", default-features = false, features = [] }
-serde = { version = "1.0.229", default-features = false, features = [] }
-tokio = { version = "1.53.2", default-features = false, features = ["rt-multi-thread"], optional = true }
-tower = { version = "0.5.3", default-features = false, features = [], optional = true }
-tower-http = { version = "0.7.1", default-features = false, features = ["fs"], optional = true }
-tracing = { version = "0.1.44", default-features = false, features = [] }
-tracing-subscriber = { version = "0.3.23", default-features = false, features = ["fmt", "registry", "ansi"], optional = true }
+serde = { version = "1.0.230", default-features = false, features = ["derive"] }
+tokio = { version = "1.54.2", default-features = false, features = ["macros", "net", "rt-multi-thread"], optional = true }
+tracing = { version = "0.1.45", default-features = false, features = [] }
+tracing-subscriber = { version = "0.3.24", default-features = false, features = ["fmt", "registry", "ansi"], optional = true }
 tracing-wasm = { version = "0.2.1", default-features = false, features = [], optional = true }
-wasm-bindgen = { version = "0.2.129", default-features = false, features = [] }
+wasm-bindgen = { version = "0.2.130", default-features = false, features = [] }
 
 [target.'cfg(target_arch = "wasm32")'.dependencies]
-getrandom_02 = { package = "getrandom", version = "0.2", default-features = false, features = ["js"] }
-getrandom_03 = { package = "getrandom", version = "0.3", default-features = false, features = ["wasm_js"] }
-getrandom_04 = { package = "getrandom", version = "0.4", default-features = false, features = ["wasm_js"] }
-js-sys = { version = "0.3", default-features = false, features = [] }
+getrandom_02 = { package = "getrandom", version = "0.2.17", default-features = false, features = ["js"] }
+getrandom_04 = { package = "getrandom", version = "0.4.4", default-features = false, features = ["wasm_js"] }
 
 [lints.clippy]
 all = { level = "deny", priority = -1 }

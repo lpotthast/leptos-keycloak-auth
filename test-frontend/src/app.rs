@@ -6,7 +6,7 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 
 use leptonic::{
-    CapturedElement, IntoAttrs,
+    CapturedElement,
     atoms::{
         button::Button,
         dialog::{Dialog, DialogDescription, DialogTitle},
@@ -15,6 +15,7 @@ use leptonic::{
         separator::Separator,
     },
     hooks::landmark::{LandmarkRole, UseLandmarkInput, UseLandmarkReturn, use_landmark},
+    leptos_classes::Classes,
 };
 use leptos::prelude::*;
 use leptos_keycloak_auth::{
@@ -94,9 +95,7 @@ impl KeycloakServerUrl {
         };
         #[cfg(not(feature = "ssr"))]
         let keycloak_port = {
-            leptos_use::use_document()
-                .as_ref()
-                .unwrap()
+            leptos::prelude::document()
                 .query_selector("meta[name='keycloak-port']")
                 .ok()
                 .flatten()
@@ -195,19 +194,19 @@ pub fn Init(children: Children) -> impl IntoView {
 fn Landmark(
     role: LandmarkRole,
     #[prop(into)] label: String,
-    #[prop(into, optional)] class: String,
+    #[prop(into, optional)] classes: Classes,
     children: Children,
 ) -> impl IntoView {
     let element = CapturedElement::new();
-    let UseLandmarkReturn { props } = use_landmark(UseLandmarkInput {
+    let UseLandmarkReturn { landmark } = use_landmark(UseLandmarkInput {
         element,
         role,
         aria_label: Some(label).into(),
-        aria_labelledby: None,
+        aria_labelledby: None.into(),
         focus: None,
     });
     view! {
-        <div {..props.into_attrs()} {..element.attr()} class=class>
+        <div {..landmark.attrs()} {..element.attr()} class=classes>
             {children()}
         </div>
     }
@@ -229,13 +228,13 @@ pub fn MainLayout() -> impl IntoView {
 
             <Separator />
 
-            <Landmark role=LandmarkRole::Main label="Content" class="content">
+            <Landmark role=LandmarkRole::Main label="Content" classes="content">
                 <Outlet />
             </Landmark>
 
             <Separator />
 
-            <Landmark role=LandmarkRole::Region label="Debug state" class="debug-state">
+            <Landmark role=LandmarkRole::Region label="Debug state" classes="debug-state">
                 <DebugState />
             </Landmark>
         </div>
@@ -379,7 +378,7 @@ pub fn MyAccountPage() -> impl IntoView {
 #[component]
 fn BackToRoot() -> impl IntoView {
     view! {
-        <div class="actions back-to-root">
+        <div class=Classes::from(["actions", "back-to-root"])>
             <Link href=routes::Root.materialize() attr:id="back-to-root" classes="button">
                 "Back to root"
             </Link>
